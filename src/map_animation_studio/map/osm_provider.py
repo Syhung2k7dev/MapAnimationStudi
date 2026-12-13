@@ -49,7 +49,7 @@ def _load_osmnx() -> Any:
         import osmnx as ox
     except ImportError as exc:
         raise MapDataError(
-            "OSMnx is optional. Install geospatial dependencies with: pip install -e ".[geo]""
+            'OSMnx is optional. Install geospatial dependencies with: pip install -e ".[geo]"'
         ) from exc
     return ox
 
