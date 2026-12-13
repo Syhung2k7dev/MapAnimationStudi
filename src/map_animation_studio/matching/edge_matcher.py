@@ -27,6 +27,8 @@ class MatchingConfig:
     line_thickness: int = 1
     viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
     rotation_degrees: float = 0.0
+    multi_scale_weight: float = 0.15
+    skeleton_weight: float = 0.10
 
     def validate(self) -> None:
         if self.road_drawing_weight < 0 or self.road_density_weight < 0:
@@ -40,6 +42,8 @@ class MatchingConfig:
         if not 0 <= self.min_score <= 1 or not 0 <= self.temporal_coherence <= 1:
             raise ValueError("min_score and temporal_coherence must be between 0 and 1")
         validate_viewport(self.viewport_crop, self.rotation_degrees)
+        if self.multi_scale_weight < 0 or self.skeleton_weight < 0:
+            raise ValueError("Shape matching weights cannot be negative")
 
 
 @dataclass
@@ -176,7 +180,33 @@ def match_road_graph_to_mask(
         cv2.drawContours(contour_map, contours, -1, 255, 1)
     distance_to_contour = cv2.distanceTransform(
         cv2.bitwise_not(contour_map), cv2.DIST_L2, 3
-    ).reshape(-1)
+    )
+    # Multi-scale contour distances preserve both broad silhouette and local detail.
+    multi_scale_maps = []
+    for factor in (0.5, 0.25):
+        scaled_size = (max(8, round(width * factor)), max(8, round(height * factor)))
+        scaled_contour = cv2.resize(contour_map, scaled_size, interpolation=cv2.INTER_AREA)
+        scaled_contour = np.where(scaled_contour > 0, 255, 0).astype(np.uint8)
+        scaled_distance = cv2.distanceTransform(
+            cv2.bitwise_not(scaled_contour), cv2.DIST_L2, 3
+        )
+        multi_scale_maps.append(cv2.resize(
+            scaled_distance, (width, height), interpolation=cv2.INTER_LINEAR
+        ))
+    multi_scale_distance = (distance_to_contour + multi_scale_maps[0] + multi_scale_maps[1]) / 3.0
+    # Morphological skeletonization provides a centerline alignment signal.
+    skeleton_source = mask.copy()
+    skeleton = np.zeros_like(mask)
+    skeleton_kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+    while cv2.countNonZero(skeleton_source):
+        eroded = cv2.erode(skeleton_source, skeleton_kernel)
+        opened = cv2.dilate(eroded, skeleton_kernel)
+        residue = cv2.subtract(skeleton_source, opened)
+        skeleton = cv2.bitwise_or(skeleton, residue)
+        skeleton_source = eroded
+    skeleton_flat = skeleton.reshape(-1)
+    distance_flat = distance_to_contour.reshape(-1)
+    multi_scale_flat = multi_scale_distance.reshape(-1)
     gray = (
         mask
         if target_gray is None
@@ -184,18 +214,25 @@ def match_road_graph_to_mask(
     ).reshape(-1)
 
     candidates: list[dict[str, Any]] = []
-    weight_sum = config.road_drawing_weight + config.road_density_weight
+    weight_sum = (config.road_drawing_weight + config.road_density_weight
+                  + config.multi_scale_weight + config.skeleton_weight)
     for edge in prepared_edges:
         pixels = edge.pixel_indices
         proximity = float(
-            np.exp(-distance_to_contour[pixels] / config.contour_tolerance_px).mean()
+            np.exp(-distance_flat[pixels] / config.contour_tolerance_px).mean()
         )
+        multi_scale = float(
+            np.exp(-multi_scale_flat[pixels] / (config.contour_tolerance_px * 1.5)).mean()
+        )
+        skeleton_score = float(skeleton_flat[pixels].mean() / 255.0)
         # Foreground occupancy is a more stable signal than raw brightness:
         # the source grayscale is affected by exposure and scene lighting.
         density = float(mask.reshape(-1)[pixels].mean() / 255.0)
         score = (
             config.road_drawing_weight * proximity
             + config.road_density_weight * density
+            + config.multi_scale_weight * multi_scale
+            + config.skeleton_weight * skeleton_score
         ) / weight_sum
         if previous_edge_ids and edge.edge_id in previous_edge_ids:
             score = min(1.0, score + config.temporal_coherence * 0.1)
@@ -204,6 +241,8 @@ def match_road_graph_to_mask(
             "score": float(score),
             "drawing": proximity,
             "density": density,
+            "multi_scale": multi_scale,
+            "skeleton": skeleton_score,
             "pixels": edge.pixel_indices,
         })
 
@@ -228,11 +267,13 @@ def match_road_graph_to_mask(
             "score": item["score"],
             "drawing_score": item["drawing"],
             "density_score": item["density"],
+            "multi_scale_score": item["multi_scale"],
+            "skeleton_score": item["skeleton"],
         }
         for item in selected
     ]
     metadata = {
-        "algorithm": "hybrid-greedy-v3-foreground-density",
+        "algorithm": "hybrid-greedy-v4-multiscale-skeleton",
         "input_width": width,
         "input_height": height,
         "candidate_edges": len(candidates),
