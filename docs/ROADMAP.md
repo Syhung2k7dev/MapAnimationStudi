@@ -39,12 +39,16 @@ The project is organized into 12 major phases. Status reflects code currently pr
 
 ## Remaining in current phases
 
-- GUI: navigation/workspace and settings; initial non-blocking worker integration covers frame extraction, preprocessing, and OSM graph download.
-- Video: expose extraction and preprocessing controls in the GUI; validate behavior on representative codecs and footage.
+- GUI: interactive map workspace, project settings, timeline navigation, and preview playback controls.
+- Video: configurable extraction/preprocessing settings and validation across representative codecs and footage.
+- Map: viewport selection, crop/registration, road-class styling, and large-area graph handling.
+- Matching: viewport-aware candidate filtering, better tonal/density scoring, and more robust optimization.
+- Temporal: optical-flow assistance and stronger flicker reduction beyond the current edge-ID continuity bonus.
+- Export: GIF and PNG sequence output, richer quality controls, and visible FFmpeg progress.
 
 ## Deferred phases
 
-Interactive map navigation, area selection and road styling, further optimized hybrid matching, optical-flow/global temporal optimization, clip editing/effects, preview controls, GIF/PNG export, caching/recovery, and Windows packaging.
+Crash recovery, reusable cross-run caches, performance profiling on large road graphs, installer creation, and Windows packaging.
 
 ## Development notes
 
