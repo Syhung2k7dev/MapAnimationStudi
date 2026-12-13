@@ -59,6 +59,41 @@ def _scene_difference(previous: np.ndarray | None, current: np.ndarray) -> float
     return float(np.clip((1.0 - correlation) / 2.0, 0.0, 1.0))
 
 
+def _optical_flow_prior(
+    previous_gray: np.ndarray,
+    current_gray: np.ndarray,
+    previous_roads_path: Path,
+) -> np.ndarray | None:
+    """Warp the previous selected-road image into the current frame using backward flow."""
+    previous_roads = cv2.imread(str(previous_roads_path), cv2.IMREAD_GRAYSCALE)
+    if previous_roads is None:
+        return None
+    if previous_gray.shape != current_gray.shape:
+        previous_gray = cv2.resize(
+            previous_gray, (current_gray.shape[1], current_gray.shape[0]),
+            interpolation=cv2.INTER_AREA,
+        )
+    if previous_roads.shape != current_gray.shape:
+        previous_roads = cv2.resize(
+            previous_roads, (current_gray.shape[1], current_gray.shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        )
+    flow = cv2.calcOpticalFlowFarneback(
+        current_gray, previous_gray, None, 0.5, 3, 15, 3, 5, 1.2, 0
+    )
+    grid_x, grid_y = np.meshgrid(
+        np.arange(current_gray.shape[1], dtype=np.float32),
+        np.arange(current_gray.shape[0], dtype=np.float32),
+    )
+    map_x = grid_x + flow[:, :, 0]
+    map_y = grid_y + flow[:, :, 1]
+    warped = cv2.remap(
+        previous_roads, map_x, map_y, cv2.INTER_NEAREST,
+        borderMode=cv2.BORDER_CONSTANT, borderValue=0,
+    )
+    return np.where(warped > 0, 255, 0).astype(np.uint8)
+
+
 def match_frame_sequence(
     graph: Any,
     processed_dir: Path,
@@ -113,6 +148,7 @@ def match_frame_sequence(
     prepared_fingerprint = graph_digest.hexdigest()
     previous_ids: set[str] = set()
     previous_gray: np.ndarray | None = None
+    previous_output_path: Path | None = None
     records: list[dict[str, Any]] = []
     total = len(masks)
 
@@ -135,6 +171,18 @@ def match_frame_sequence(
         if scene_cut and config.reset_on_scene_cut:
             previous_ids.clear()
 
+        motion_prior = None
+        if (
+            previous_gray is not None
+            and previous_output_path is not None
+            and previous_output_path.is_file()
+            and not (scene_cut and config.reset_on_scene_cut)
+            and config.matching.optical_flow_weight > 0
+        ):
+            motion_prior = _optical_flow_prior(
+                previous_gray, gray, previous_output_path
+            )
+
         output_path = output_dir / f"{mask_path.stem.replace('_mask', '')}_roads.png"
         metadata_path = output_path.with_suffix(".json")
         cache_digest = hashlib.sha256()
@@ -144,6 +192,8 @@ def match_frame_sequence(
         cache_digest.update(prepared_fingerprint.encode("ascii"))
         cache_digest.update(json.dumps(asdict(config.matching), sort_keys=True).encode("utf-8"))
         cache_digest.update(json.dumps(sorted(previous_ids)).encode("utf-8"))
+        if previous_output_path is not None and previous_output_path.is_file():
+            cache_digest.update(file_fingerprint(previous_output_path).encode("ascii"))
         cache_digest.update(str(scene_cut).encode("ascii"))
         sequence_cache_key = cache_digest.hexdigest()
         metadata = None
@@ -161,6 +211,7 @@ def match_frame_sequence(
                 target_gray=gray,
                 config=config.matching,
                 previous_edge_ids=previous_ids,
+                previous_motion_mask=motion_prior,
                 prepared_edges=prepared_edges,
             )
             metadata = save_match_result(result, output_path)
@@ -168,6 +219,7 @@ def match_frame_sequence(
             write_cache_metadata(metadata_path, metadata)
         previous_ids = set(metadata.get("selected_edge_ids", []))
         previous_gray = gray
+        previous_output_path = output_path
         records.append({
             "index": index - 1 + config.start_index,
             "source_mask": mask_path.name,
