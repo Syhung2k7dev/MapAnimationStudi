@@ -611,13 +611,63 @@ class MainWindow(QMainWindow):
         )
         if not accepted:
             return
-        config = OSMDownloadConfig(network_type=network_type)
+        config = OSMDownloadConfig(network_type=network_type, timeout_seconds=60)
         output = self.project_folder / "map" / "roads.graphml"
 
         def operation(progress):
+            import subprocess
+            import sys
+            import os
+
             progress(0, 1)
-            graph = download_road_graph(bounds, config)
-            metadata = save_road_graph(graph, output, bounds, config)
+            script = r"""
+import json, sys
+from pathlib import Path
+from map_animation_studio.map.osm_provider import GeographicBounds, OSMDownloadConfig, download_road_graph, save_road_graph
+args = json.loads(sys.argv[1])
+bounds = GeographicBounds(**args['bounds'])
+config = OSMDownloadConfig(**args['config'])
+graph = download_road_graph(bounds, config)
+metadata = save_road_graph(graph, Path(args['output']), bounds, config)
+print(json.dumps({'nodes': metadata.get('nodes'), 'edges': metadata.get('edges')}))
+"""
+            payload = {
+                "bounds": {"north": bounds.north, "south": bounds.south, "east": bounds.east, "west": bounds.west},
+                "config": {
+                    "network_type": config.network_type,
+                    "simplify": config.simplify,
+                    "retain_all": config.retain_all,
+                    "truncate_by_edge": config.truncate_by_edge,
+                    "timeout_seconds": config.timeout_seconds,
+                },
+                "output": str(output),
+            }
+            env = dict(os.environ)
+            src_path = str(Path(__file__).resolve().parents[2])
+            env["PYTHONPATH"] = src_path + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+            proc = subprocess.Popen(
+                [sys.executable, "-c", script, json.dumps(payload)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+            )
+            try:
+                while True:
+                    try:
+                        out, err = proc.communicate(timeout=1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if progress.is_cancelled():
+                            proc.kill()
+                            proc.communicate()
+                            raise InterruptedError("OSM download cancelled.")
+                        continue
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+            if proc.returncode != 0:
+                raise MapDataError((err or out or "OSM download failed").strip()[-2000:])
+            graph = load_road_graph(output)
+            metadata = json.loads(output.with_suffix(".metadata.json").read_text(encoding="utf-8"))
             progress(1, 1)
             return graph, metadata
 
@@ -634,12 +684,12 @@ class MainWindow(QMainWindow):
             save_project(self.project_folder, self.project_data)
             self.map_label.setPixmap(QPixmap())
             self.map_label.setText(
-                f"OSM road graph downloaded\n{metadata['nodes']:,} nodes · "
-                f"{metadata['edges']:,} directed edges\n{output}"
+                f"OSM road graph downloaded\n{metadata.get('nodes', graph.number_of_nodes()):,} nodes - "
+                f"{metadata.get('edges', graph.number_of_edges()):,} directed edges\n{output}"
             )
             self.statusBar().showMessage("OpenStreetMap road graph downloaded and saved")
 
-        self._start_background_job("Downloading OpenStreetMap road graph…", operation, completed)
+        self._start_background_job("Downloading OpenStreetMap road graph (timeout 60s/request).", operation, completed)
 
     def load_graph(self) -> None:
         if self.project_data is None or self.project_folder is None:
