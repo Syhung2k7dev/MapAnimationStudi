@@ -155,13 +155,21 @@ def save_road_graph(
 
 
 def load_road_graph(path: Path) -> Any:
-    """Load a previously saved GraphML road graph."""
+    """Load a previously saved GraphML road graph or an .osm XML export."""
     path = path.expanduser().resolve()
     if not path.is_file():
         raise MapDataError(f"Graph file does not exist: {path}")
     ox = _load_osmnx()
+    suffix = path.suffix.lower()
     try:
-        graph = ox.load_graphml(filepath=path)
+        if suffix == ".graphml":
+            graph = ox.load_graphml(filepath=path)
+        elif suffix in {".osm", ".xml"}:
+            # graph_from_xml reads OSM XML exports (e.g. from openstreetmap.org export).
+            graph = ox.graph_from_xml(path, simplify=True, retain_all=False)
+        else:
+            # Try GraphML first for unknown extensions.
+            graph = ox.load_graphml(filepath=path)
     except Exception as exc:
         raise MapDataError(f"Could not load road graph: {exc}") from exc
     if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
