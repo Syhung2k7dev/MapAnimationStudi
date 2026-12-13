@@ -16,11 +16,13 @@ Implemented:
 - Hybrid matching based on contour proximity and foreground occupancy, with cached sparse road-pixel indices.
 - Sequence matching with previous-frame continuity, histogram scene-cut detection, per-frame content/config/graph cache keys, reuse of unchanged results, and a sequence manifest.
 - Timeline frame slider and play/pause preview, with shared brightness, contrast, gamma, inversion, and fade effects applied at export.
-- MP4/H.264 export through FFmpeg.
-- GIF export with per-frame timing and PNG sequence export with timing metadata.
+- MP4/H.264 export through FFmpeg with machine-readable progress reporting.
+- GIF export with per-frame timing and PNG sequence export with timing metadata; both report per-frame progress.
+- Shared brightness, contrast, gamma, inversion, and fade-in/fade-out effects applied consistently across MP4, GIF, and PNG exports.
 - Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
 - Project settings dialog for sampling, preprocessing, matching, temporal behavior, and output dimensions/quality.
 - Read-only project integrity report for source, graph, extracted frames, processed masks, and matched sequence outputs.
+- Application prevents unsafe shutdown while a background task is running.
 - Imported/relinked source videos are copied into the project and referenced by relative path.
 - Windows PyInstaller build specification and PowerShell build script.
 
