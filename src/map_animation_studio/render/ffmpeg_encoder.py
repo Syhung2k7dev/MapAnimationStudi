@@ -5,7 +5,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from map_animation_studio.animation.effects import EffectSettings
 from map_animation_studio.animation.timeline import TimelineSettings, frame_durations
@@ -43,6 +43,7 @@ def encode_sequence(
     settings: TimelineSettings | None = None,
     ffmpeg_path: str | None = None,
     effects: EffectSettings | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Encode ordered sequence images to MP4 using FFmpeg's concat demuxer."""
     settings = settings or TimelineSettings()
@@ -115,15 +116,36 @@ def encode_sequence(
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-f", "concat", "-safe", "0", "-i", str(concat_path),
             "-vf", video_filter,
+            "-progress", "pipe:1", "-nostats",
             "-c:v", settings.codec, "-preset", settings.preset,
             "-crf", str(settings.quality), "-r", str(settings.output_fps),
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
             str(output_path),
         ]
-        completed = subprocess.run(command, capture_output=True, text=True, check=False)
-        if completed.returncode != 0:
-            details = (completed.stderr or completed.stdout or "Unknown FFmpeg error").strip()
-            raise ExportError(f"FFmpeg failed: {details[-3500:]}")
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if process.stdout is not None:
+            for line in process.stdout:
+                if progress and line.startswith("out_time_ms="):
+                    try:
+                        elapsed_ms = int(line.partition("=")[2].strip())
+                        progress(min(elapsed_ms, round(output_duration * 1_000_000)) // 1000,
+                                 max(1, round(output_duration * 1000)))
+                    except ValueError:
+                        continue
+        stderr = process.stderr.read() if process.stderr is not None else ""
+        return_code = process.wait()
+        if return_code != 0:
+            raise ExportError(f"FFmpeg failed: {(stderr or 'Unknown FFmpeg error')[-3500:]}")
+        if progress:
+            total_ms = max(1, round(output_duration * 1000))
+            progress(total_ms, total_ms)
     except OSError as exc:
         raise ExportError(f"Could not run or prepare FFmpeg export: {exc}") from exc
     finally:
