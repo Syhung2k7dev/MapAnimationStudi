@@ -10,7 +10,7 @@ The MP4 encoder in `render.ffmpeg_encoder` uses the FFmpeg concat demuxer to pre
 2. Extract and preprocess frames.
 3. Download or load an OSM road graph.
 4. Run **Match frame sequence**.
-5. Choose **Export MP4** and select the output file.
+5. Choose **Export MP4**, **Export GIF**, or **Export PNG sequence** and select the output location.
 
 After sequence matching, the desktop app loads the matched images into a basic timeline preview with a frame slider and play/pause control. Playback uses the sampled input FPS. The export action runs on a Qt worker thread. The default output path is `export/animation.mp4`. It reads `animation.output_fps` and `export.width` / `export.height` from the project manifest.
 
@@ -20,7 +20,7 @@ FFmpeg must be installed separately and its executable must be available on the 
 
 ## Current limitations
 
-- MP4/H.264 is the only implemented export format; GIF and PNG sequence export remain future work.
+- MP4/H.264, GIF, and PNG sequence export are implemented; the current timeline still has no clip editor, transitions, overlays, or keyframed effects.
 - The current timeline has a fixed duration per sampled frame and no clip editor, transitions, overlays, or keyframed effects.
 - Export uses the matched frame sequence as-is; no optical-flow interpolation is performed.
-- The first UI integration uses an indeterminate progress dialog while FFmpeg runs.
+- The UI runs encoders in a background worker. Progress is currently coarse-grained because FFmpeg does not yet expose frame-level progress to the UI.
