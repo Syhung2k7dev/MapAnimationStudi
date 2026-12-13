@@ -527,18 +527,27 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Open a project", "Create or open a project first.")
             return
         if self.road_graph is None:
-            QMessageBox.information(self, "Load a road graph", "Load a GraphML road graph first.")
+            QMessageBox.information(self, "Load a road graph", "Load a road graph first.")
             return
-        try:
-            output = self.project_folder / "map" / "roads_preview.png"
+        graph = self.road_graph
+        output = self.project_folder / "map" / "roads_preview.png"
+
+        def operation(progress):
+            progress(0, 1)
             metadata = rasterize_road_graph(
-                self.road_graph,
-                output,
-                RasterConfig(width=1280, height=720, line_thickness=1),
+                graph, output, RasterConfig(width=1280, height=720, line_thickness=1)
             )
+            progress(1, 1)
+            return metadata
+
+        def completed(metadata):
             pixmap = QPixmap(str(output))
             if pixmap.isNull():
-                raise RasterizationError("The raster was created but Qt could not display it")
+                QMessageBox.critical(
+                    self, "Map preview error",
+                    "The raster was created but Qt could not display it.",
+                )
+                return
             self.map_label.setPixmap(pixmap)
             self.map_label.setToolTip(
                 f"{metadata['edge_count']:,} edges · CRS {metadata['crs']}"
@@ -546,10 +555,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"Map preview created · {metadata['edge_count']:,} edges"
             )
-        except RasterizationError as exc:
-            logger.exception("Map rasterization failed")
-            QMessageBox.critical(self, "Map preview error", str(exc))
 
+        self._start_background_job("Building road map preview…", operation, completed)
 
     def match_target_mask(self) -> None:
         if self.project_data is None or self.project_folder is None:
@@ -564,25 +571,29 @@ class MainWindow(QMainWindow):
         )
         if not filename:
             return
-        try:
+        graph = self.road_graph
+        matching_settings = dict(self.project_data.get("matching", {}))
+        output = self.project_folder / "matching" / f"{Path(filename).stem}_matched.png"
+        config = MatchingConfig(
+            road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
+            road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
+            contour_tolerance_px=float(matching_settings.get("contour_tolerance_px", 5.0)),
+            max_edges=int(matching_settings.get("max_edges", 5000)),
+            min_score=float(matching_settings.get("min_score", 0.05)),
+            temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
+        )
+
+        def operation(progress):
+            progress(0, 1)
             target_mask = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
             if target_mask is None:
                 raise MatchingError(f"Could not read target mask: {filename}")
-            matching_settings = self.project_data.get("matching", {})
-            result = match_road_graph_to_mask(
-                self.road_graph,
-                target_mask,
-                config=MatchingConfig(
-                    road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
-                    road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
-                    contour_tolerance_px=float(matching_settings.get("contour_tolerance_px", 5.0)),
-                    max_edges=int(matching_settings.get("max_edges", 5000)),
-                    min_score=float(matching_settings.get("min_score", 0.05)),
-                    temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
-                ),
-            )
-            output = self.project_folder / "matching" / f"{Path(filename).stem}_matched.png"
+            result = match_road_graph_to_mask(graph, target_mask, config=config)
             metadata = save_match_result(result, output)
+            progress(1, 1)
+            return metadata
+
+        def completed(metadata):
             self.map_label.setPixmap(QPixmap(str(output)))
             self.map_label.setToolTip(
                 f"{metadata['selected_edges']:,} selected / "
@@ -591,268 +602,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"Hybrid match saved · {metadata['selected_edges']:,} roads selected"
             )
-        except (MatchingError, OSError, ValueError) as exc:
-            logger.exception("Road-to-mask matching failed")
-            QMessageBox.critical(self, "Matching error", str(exc))
+
+        self._start_background_job("Matching road graph to target mask…", operation, completed)
 
 
-    def match_frame_sequence(self) -> None:
-        if self.project_data is None or self.project_folder is None:
-            QMessageBox.information(self, "Open a project", "Create or open a project first.")
-            return
-        if self.road_graph is None:
-            QMessageBox.information(self, "Load a road graph", "Load a GraphML road graph first.")
-            return
-        processed_dir = self.project_folder / "frames" / "processed"
-        if not processed_dir.is_dir() or not list(processed_dir.glob("*_mask.png")):
-            QMessageBox.information(
-                self, "Preprocess frames first",
-                "Extract and preprocess the video before sequence matching.",
-            )
-            return
-        matching_settings = self.project_data.get("matching", {})
-        matching_config = MatchingConfig(
-            road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
-            road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
-            contour_tolerance_px=float(matching_settings.get("contour_tolerance_px", 5.0)),
-            max_edges=int(matching_settings.get("max_edges", 5000)),
-            min_score=float(matching_settings.get("min_score", 0.05)),
-            temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
-        )
-        sequence_config = SequenceMatchingConfig(
-            matching=matching_config,
-            scene_cut_threshold=float(matching_settings.get("scene_cut_threshold", 0.32)),
-            reset_on_scene_cut=bool(matching_settings.get("reset_on_scene_cut", True)),
-        )
-        output_dir = self.project_folder / "matching" / "sequence"
-
-        def operation(progress):
-            return match_frame_sequence(
-                self.road_graph, processed_dir, output_dir,
-                sequence_config, progress=progress,
-            )
-
-        def completed(summary):
-            self._load_sequence_preview(Path(summary.manifest_path))
-            self.statusBar().showMessage(
-                f"Sequence matching complete · {summary.frame_count:,} frames"
-            )
-            QMessageBox.information(
-                self, "Sequence matching complete",
-                f"Matched {summary.frame_count:,} frames.\n"
-                f"Results: {summary.output_dir}\nManifest: {summary.manifest_path}",
-            )
-
-        self._start_background_job("Matching video frame sequence…", operation, completed)
-
-
-
-
-    def _clear_preview(self) -> None:
-        self.preview_timer.stop()
-        self.preview_paths = []
-        self.preview_button.setEnabled(False)
-        self.preview_button.setText("Play preview")
-        self.timeline_slider.setEnabled(False)
-        self.timeline_slider.setRange(0, 0)
-        self.timeline_label.setText("No matched sequence")
-
-    def _load_sequence_preview(self, manifest_path: Path) -> None:
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            records = manifest.get("frames", [])
-            paths = [
-                manifest_path.parent / record["output_image"]
-                for record in records
-                if record.get("output_image")
-            ]
-            paths = [path for path in paths if path.is_file()]
-            if not paths:
-                raise ValueError("No matched preview images were found")
-            self.preview_paths = paths
-            self.preview_fps = max(0.1, float(manifest.get("input_fps", 5.0)))
-            self.timeline_slider.blockSignals(True)
-            self.timeline_slider.setRange(0, len(paths) - 1)
-            self.timeline_slider.setValue(0)
-            self.timeline_slider.blockSignals(False)
-            self.timeline_slider.setEnabled(True)
-            self.preview_button.setEnabled(True)
-            self.preview_button.setText("Play preview")
-            self.preview_timer.stop()
-            self._show_preview_frame(0)
-        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
-            logger.exception("Could not load sequence preview")
-            QMessageBox.warning(self, "Preview unavailable", str(exc))
-
-    def _show_preview_frame(self, index: int) -> None:
-        if not self.preview_paths:
-            return
-        index = max(0, min(index, len(self.preview_paths) - 1))
-        pixmap = QPixmap(str(self.preview_paths[index]))
-        if not pixmap.isNull():
-            self.map_label.setPixmap(pixmap)
-            self.timeline_label.setText(f"{index + 1} / {len(self.preview_paths)}")
-
-    def _advance_preview(self) -> None:
-        if not self.preview_paths:
-            self.preview_timer.stop()
-            return
-        next_index = self.timeline_slider.value() + 1
-        if next_index >= len(self.preview_paths):
-            next_index = 0
-        self.timeline_slider.setValue(next_index)
-
-    def toggle_preview(self) -> None:
-        if not self.preview_paths:
-            return
-        if self.preview_timer.isActive():
-            self.preview_timer.stop()
-            self.preview_button.setText("Play preview")
-        else:
-            self.preview_timer.start(max(1, round(1000 / self.preview_fps)))
-            self.preview_button.setText("Pause preview")
-
-    def export_mp4(self) -> None:
-        if self.project_data is None or self.project_folder is None:
-            QMessageBox.information(self, "Open a project", "Create or open a project first.")
-            return
-        manifest = self.project_folder / "matching" / "sequence" / "sequence.json"
-        if not manifest.is_file():
-            QMessageBox.information(
-                self, "Match the frame sequence first",
-                "Run Match frame sequence before exporting an animation.",
-            )
-            return
-        export_settings = self.project_data.get("export", {})
-        animation_settings = self.project_data.get("animation", {})
-        default_output = self.project_folder / "export" / "animation.mp4"
-        filename, _ = QFileDialog.getSaveFileName(
-            self, "Export road animation", str(default_output),
-            "MP4 video (*.mp4)",
-        )
-        if not filename:
-            return
-        output_path = Path(filename)
-        if output_path.suffix.lower() != ".mp4":
-            output_path = output_path.with_suffix(".mp4")
-        try:
-            settings = TimelineSettings(
-                output_fps=int(animation_settings.get("output_fps", 15)),
-                width=int(export_settings.get("width", 1920)),
-                height=int(export_settings.get("height", 1080)),
-                background=str(export_settings.get("background", "black")),
-                quality=int(export_settings.get("quality", 18)),
-            )
-            settings.validate()
-        except (TypeError, ValueError) as exc:
-            QMessageBox.warning(self, "Invalid export settings", str(exc))
-            return
-
-        def operation(progress):
-            progress(0, 1)
-            result = encode_sequence(manifest, output_path, settings)
-            progress(1, 1)
-            return result
-
-        def completed(result):
-            self.statusBar().showMessage(f"MP4 exported · {result['duration_seconds']:.2f}s")
-            QMessageBox.information(
-                self, "Export complete",
-                f"Video saved to:\n{result['output_path']}\n"
-                f"{result['width']} × {result['height']} · "
-                f"{result['output_fps']} FPS · {result['frame_count']:,} frames",
-            )
-
-        self._start_background_job("Encoding MP4 animation…", operation, completed)
-
-
-    def _matched_sequence_manifest(self) -> Path | None:
-        if self.project_folder is None or self.project_data is None:
-            QMessageBox.information(self, "Open a project", "Create or open a project first.")
-            return None
-        manifest = self.project_folder / "matching" / "sequence" / "sequence.json"
-        if not manifest.is_file():
-            QMessageBox.information(
-                self, "Match the frame sequence first",
-                "Run Match frame sequence before exporting.",
-            )
-            return None
-        return manifest
-
-    def export_gif(self) -> None:
-        manifest = self._matched_sequence_manifest()
-        if manifest is None:
-            return
-        default_output = self.project_folder / "export" / "animation.gif"
-        filename, _ = QFileDialog.getSaveFileName(
-            self, "Export animated GIF", str(default_output), "GIF image (*.gif)"
-        )
-        if not filename:
-            return
-        output_path = Path(filename)
-        if output_path.suffix.lower() != ".gif":
-            output_path = output_path.with_suffix(".gif")
-        settings = self.project_data.get("export", {})
-        width = int(settings.get("gif_width", 960))
-        height = int(settings.get("gif_height", 540))
-
-        def operation(progress):
-            progress(0, 1)
-            result = export_gif(manifest, output_path, width, height)
-            progress(1, 1)
-            return result
-
-        def completed(result):
-            self.statusBar().showMessage(f"GIF exported · {result['frame_count']:,} frames")
-            QMessageBox.information(
-                self, "GIF export complete",
-                f"Saved: {result['output_path']}\n"
-                f"{result['frame_count']:,} frames · "
-                f"{result['duration_seconds']:.2f} seconds",
-            )
-
-        self._start_background_job("Encoding animated GIF…", operation, completed)
-
-    def export_png_sequence(self) -> None:
-        manifest = self._matched_sequence_manifest()
-        if manifest is None:
-            return
-        default_output = self.project_folder / "export" / "png_sequence"
-        folder = QFileDialog.getExistingDirectory(
-            self, "Choose PNG sequence output folder", str(default_output)
-        )
-        if not folder:
-            return
-        settings = self.project_data.get("export", {})
-        width = int(settings.get("png_width", 1920))
-        height = int(settings.get("png_height", 1080))
-        output_dir = Path(folder)
-
-        def operation(progress):
-            result = export_png_sequence(manifest, output_dir, width, height)
-            progress(result["frame_count"], result["frame_count"])
-            return result
-
-        def completed(result):
-            self.statusBar().showMessage(f"PNG sequence exported · {result['frame_count']:,} frames")
-            QMessageBox.information(
-                self, "PNG export complete",
-                f"Saved {result['frame_count']:,} PNG frames to:\n{result['output_dir']}",
-            )
-
-        self._start_background_job("Writing PNG sequence…", operation, completed)
-
-    def _refresh_project(self) -> None:
-        if self.project_folder and self.project_data:
-            self.project_label.setText(
-                f"Project: {self.project_data.get('name')}\n{self.project_folder}"
-            )
-            source = self._project_asset_path(self.project_data.get("source_video"))
-            if source and source.is_file():
-                self.video_label.setText(f"Source video: {source}")
-            elif source:
-                self.video_label.setText(f"Source video is missing: {source} · use Relink source video")
-            else:
-                self.video_label.setText("Project ready. Import a video to begin.")
-            self.map_label.setPixmap(QPixmap())
-            self.map_label.setText("Load a saved OSM GraphML file to create a road raster preview.")
