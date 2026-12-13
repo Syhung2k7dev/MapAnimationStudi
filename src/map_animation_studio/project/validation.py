@@ -59,12 +59,16 @@ def inspect_project(folder: Path, manifest: dict[str, Any]) -> dict[str, Any]:
         try:
             sequence_data = json.loads(sequence_manifest.read_text(encoding="utf-8"))
             sequence_count = len(sequence_data.get("frames", []))
-            missing = [
-                item.get("output_image")
-                for item in sequence_data.get("frames", [])
-                if not item.get("output_image")
-                or not (sequence_manifest.parent / item["output_image"]).is_file()
-            ]
+            missing = []
+            for item in sequence_data.get("frames", []):
+                name = item.get("output_image") if isinstance(item, dict) else None
+                output = (sequence_manifest.parent / name).resolve() if name else None
+                if (
+                    output is None
+                    or sequence_manifest.parent.resolve() not in output.parents
+                    or not output.is_file()
+                ):
+                    missing.append(name or "<missing output_image>")
             sequence_status = "ok" if sequence_count and not missing else "missing"
         except (OSError, json.JSONDecodeError, TypeError):
             sequence_status = "invalid"
