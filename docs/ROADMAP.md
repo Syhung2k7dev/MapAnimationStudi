@@ -8,7 +8,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 | 2 | PySide6 desktop GUI and navigation | In progress |
 | 3 | Video ingestion and frame preprocessing | In progress |
 | 4 | OpenStreetMap acquisition and graph construction | In progress |
-| 5 | Map workspace and road visualization | Planned |
+| 5 | Map workspace and road visualization | In progress |
 | 6 | Hybrid road-to-image matching engine | Planned |
 | 7 | Temporal matching and flicker reduction | Planned |
 | 8 | Animation timeline and effects | Planned |
@@ -27,6 +27,8 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Extraction manifest with source metadata and per-frame timestamps.
 - Grayscale, threshold mask, contour, and distance-transform preprocessing.
 - Optional OSMnx graph download from validated WGS84 bounds, GraphML persistence, and provenance/attribution sidecar.
+- Projected road graph rasterization to a configurable monochrome canvas with edge-ID/projection metadata.
+- Desktop UI can load a GraphML graph, attach it to a project, and display its raster preview.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
 
 ## Remaining in current phases
@@ -36,7 +38,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 
 ## Deferred phases
 
-Interactive map workspace and styling, hybrid matching, temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
+Interactive map navigation, area selection and road styling, hybrid matching, temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
 
 ## Development notes
 
