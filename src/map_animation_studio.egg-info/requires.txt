@@ -1,0 +1,15 @@
+PySide6<7,>=6.7
+numpy>=1.26
+opencv-python>=4.9
+networkx>=3.2
+Pillow>=10.0
+
+[dev]
+ruff>=0.5
+pyinstaller>=6.8
+
+[geo]
+osmnx>=1.9
+geopandas>=0.14
+shapely>=2.0
+pyproj>=3.6

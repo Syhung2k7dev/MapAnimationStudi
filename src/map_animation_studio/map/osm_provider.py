@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 class MapDataError(Exception):
@@ -65,6 +68,11 @@ def download_road_graph(
     ox = _load_osmnx()
     # OSMnx exposes its request timeout through a package-level setting.
     ox.settings.requests_timeout = config.timeout_seconds
+    logger.info(
+        "Downloading OSM graph: north=%s south=%s east=%s west=%s network=%s timeout=%ss",
+        bounds.north, bounds.south, bounds.east, bounds.west,
+        config.network_type, config.timeout_seconds,
+    )
     try:
         # OSMnx 2.x accepts one bbox tuple; 1.x used four positional bounds.
         parameters = inspect.signature(ox.graph_from_bbox).parameters
@@ -85,10 +93,12 @@ def download_road_graph(
                 truncate_by_edge=config.truncate_by_edge,
             )
     except Exception as exc:
+        logger.exception("OpenStreetMap download failed")
         raise MapDataError(f"OpenStreetMap download failed: {exc}") from exc
 
     if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
         raise MapDataError("The selected area did not contain a usable road network")
+    logger.info("OSM graph downloaded: nodes=%s edges=%s", graph.number_of_nodes(), graph.number_of_edges())
     return graph
 
 
