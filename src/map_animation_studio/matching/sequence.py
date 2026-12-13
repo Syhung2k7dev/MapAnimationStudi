@@ -1,0 +1,156 @@
+"""Frame-sequence matching with temporal edge continuity and scene-cut resets."""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+import cv2
+import numpy as np
+
+from map_animation_studio.matching.edge_matcher import (
+    MatchingConfig,
+    MatchingError,
+    match_road_graph_to_mask,
+    save_match_result,
+)
+
+
+@dataclass(frozen=True)
+class SequenceMatchingConfig:
+    matching: MatchingConfig = MatchingConfig()
+    scene_cut_threshold: float = 0.32
+    reset_on_scene_cut: bool = True
+    start_index: int = 0
+    max_frames: int | None = None
+
+    def validate(self) -> None:
+        self.matching.validate()
+        if not 0 <= self.scene_cut_threshold <= 1:
+            raise ValueError("scene_cut_threshold must be between 0 and 1")
+        if self.start_index < 0:
+            raise ValueError("start_index cannot be negative")
+        if self.max_frames is not None and self.max_frames < 1:
+            raise ValueError("max_frames must be positive when provided")
+
+
+@dataclass
+class SequenceMatchSummary:
+    frame_count: int
+    output_dir: str
+    manifest_path: str
+    records: list[dict[str, Any]]
+
+
+def _scene_difference(previous: np.ndarray | None, current: np.ndarray) -> float:
+    if previous is None:
+        return 0.0
+    if previous.shape != current.shape:
+        current = cv2.resize(current, (previous.shape[1], previous.shape[0]))
+    previous_hist = cv2.calcHist([previous], [0], None, [32], [0, 256])
+    current_hist = cv2.calcHist([current], [0], None, [32], [0, 256])
+    cv2.normalize(previous_hist, previous_hist)
+    cv2.normalize(current_hist, current_hist)
+    correlation = cv2.compareHist(previous_hist, current_hist, cv2.HISTCMP_CORREL)
+    return float(np.clip((1.0 - correlation) / 2.0, 0.0, 1.0))
+
+
+def match_frame_sequence(
+    graph: Any,
+    processed_dir: Path,
+    output_dir: Path,
+    config: SequenceMatchingConfig | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> SequenceMatchSummary:
+    """Match all *_mask.png files in order and persist per-frame results.
+
+    Previous selected edge IDs are passed into the next frame as a continuity
+    preference. A histogram-based scene-cut detector can clear that state.
+    """
+    config = config or SequenceMatchingConfig()
+    config.validate()
+    processed_dir = processed_dir.expanduser().resolve()
+    output_dir = output_dir.expanduser().resolve()
+    if not processed_dir.is_dir():
+        raise MatchingError(f"Processed frame folder does not exist: {processed_dir}")
+    masks = sorted(processed_dir.glob("*_mask.png"))
+    masks = masks[config.start_index:]
+    if config.max_frames is not None:
+        masks = masks[:config.max_frames]
+    if not masks:
+        raise MatchingError(f"No *_mask.png files found in {processed_dir}")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    previous_ids: set[str] = set()
+    previous_gray: np.ndarray | None = None
+    records: list[dict[str, Any]] = []
+    total = len(masks)
+
+    for index, mask_path in enumerate(masks, start=1):
+        mask = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
+        gray_path = mask_path.with_name(mask_path.name.replace("_mask.png", "_gray.png"))
+        gray = cv2.imread(str(gray_path), cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            raise MatchingError(f"Could not read processed mask: {mask_path}")
+        if gray is None:
+            gray = mask.copy()
+
+        scene_difference = _scene_difference(previous_gray, gray)
+        scene_cut = bool(
+            config.reset_on_scene_cut
+            and previous_gray is not None
+            and scene_difference >= config.scene_cut_threshold
+        )
+        if scene_cut:
+            previous_ids.clear()
+
+        result = match_road_graph_to_mask(
+            graph,
+            mask,
+            target_gray=gray,
+            config=config.matching,
+            previous_edge_ids=previous_ids,
+        )
+        output_path = output_dir / f"{mask_path.stem.replace('_mask', '')}_roads.png"
+        metadata = save_match_result(result, output_path)
+        previous_ids = set(result.selected_edge_ids)
+        previous_gray = gray
+        records.append({
+            "index": index - 1 + config.start_index,
+            "source_mask": mask_path.name,
+            "output_image": output_path.name,
+            "scene_difference": scene_difference,
+            "scene_cut": scene_cut,
+            "selected_edges": metadata["selected_edges"],
+            "candidate_edges": metadata["candidate_edges"],
+            "selected_edge_ids": result.selected_edge_ids,
+        })
+        if progress:
+            progress(index, total)
+
+    manifest = {
+        "algorithm": "hybrid-sequence-v1",
+        "processed_dir": str(processed_dir),
+        "output_dir": str(output_dir),
+        "frame_count": len(records),
+        "config": {
+            "matching": asdict(config.matching),
+            "scene_cut_threshold": config.scene_cut_threshold,
+            "reset_on_scene_cut": config.reset_on_scene_cut,
+            "start_index": config.start_index,
+            "max_frames": config.max_frames,
+        },
+        "frames": records,
+    }
+    manifest_path = output_dir / "sequence.json"
+    try:
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    except OSError as exc:
+        raise MatchingError(f"Could not save sequence manifest: {exc}") from exc
+    return SequenceMatchSummary(
+        frame_count=len(records),
+        output_dir=str(output_dir),
+        manifest_path=str(manifest_path),
+        records=records,
+    )
