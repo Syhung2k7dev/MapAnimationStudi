@@ -31,11 +31,12 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Desktop UI can load a GraphML graph, attach it to a project, and display its raster preview.
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
+- Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
 
 ## Remaining in current phases
 
-- GUI: navigation/workspace, settings, and non-blocking worker integration for long-running jobs.
+- GUI: navigation/workspace and settings; initial non-blocking worker integration now covers frame extraction and preprocessing.
 - Video: expose extraction and preprocessing controls in the GUI; validate behavior on representative codecs and footage.
 
 ## Deferred phases
