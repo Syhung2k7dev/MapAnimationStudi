@@ -248,7 +248,7 @@ def match_road_graph_to_mask(
     culled_edges = 0
     weight_sum = (config.road_drawing_weight + config.road_density_weight
                   + config.multi_scale_weight + config.skeleton_weight
-                  + (config.optical_flow_weight if previous_motion_mask is not None else 0.0))
+                  + config.optical_flow_weight)
     motion_flat = (
         np.where(previous_motion_mask > 0, 255, 0).astype(np.uint8).reshape(-1)
         if previous_motion_mask is not None else None
