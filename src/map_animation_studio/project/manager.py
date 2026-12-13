@@ -40,6 +40,7 @@ def create_project(folder: Path, name: str) -> dict[str, Any]:
             "road_density_weight": 0.25,
             "multi_scale_weight": 0.15,
             "skeleton_weight": 0.10,
+            "optical_flow_weight": 0.10,
             "contour_tolerance_px": 5.0,
             "max_edges": 5000,
             "min_score": 0.05,
