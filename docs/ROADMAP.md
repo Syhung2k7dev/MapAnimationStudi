@@ -40,7 +40,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 ## Remaining work
 
 ### Desktop and project workflow
-- Recent-project list and a dedicated project integrity report for missing source video, graph, frame, and result files.
+- Recent-project list remains; read-only project integrity report and missing-source relinking are implemented.
 - User-facing task cancellation and safe shutdown while a job is running.
 - User-facing task cancellation and safe shutdown while a job is running.
 
