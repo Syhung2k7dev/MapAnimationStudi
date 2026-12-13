@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from PIL import Image
 
@@ -61,6 +61,7 @@ def export_gif(
     height: int | None = None,
     loop: int = 0,
     effects: EffectSettings | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Write an optimized looping GIF using extracted source-frame durations."""
     _, paths, durations = _read_sequence(sequence_manifest)
@@ -74,12 +75,14 @@ def export_gif(
     try:
         elapsed = 0.0
         total_duration = sum(durations)
-        for path, duration in zip(paths, durations):
+        for index, (path, duration) in enumerate(zip(paths, durations), start=1):
             with Image.open(path) as source:
                 frame = _fit_image(source.convert("RGBA"), width, height)
                 frame = apply_image_effects(frame, elapsed, total_duration, effects)
                 frames.append(frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=256))
             elapsed += duration
+            if progress:
+                progress(index, len(paths))
         durations_ms = [max(20, round(value * 1000)) for value in durations]
         frames[0].save(
             output_path, save_all=True, append_images=frames[1:],
@@ -104,6 +107,7 @@ def export_png_sequence(
     width: int | None = None,
     height: int | None = None,
     effects: EffectSettings | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Copy matched frames into a numbered PNG sequence with timing metadata."""
     manifest, paths, durations = _read_sequence(sequence_manifest)
@@ -125,6 +129,8 @@ def export_png_sequence(
             elapsed += duration
         except (OSError, ValueError) as exc:
             raise ImageExportError(f"Could not write PNG frame {destination}: {exc}") from exc
+        if progress:
+            progress(index + 1, len(paths))
         records.append({
             "index": index,
             "file": destination.name,
