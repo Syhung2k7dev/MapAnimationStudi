@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,11 @@ class TimelineSettings:
             raise ValueError("H.264 quality must be between 0 and 51")
         if self.codec not in {"libx264"}:
             raise ValueError("Only the libx264 encoder is currently supported")
+        if not re.fullmatch(
+            r"(?:black|white|gray|red|blue|green|transparent|#[0-9A-Fa-f]{6})",
+            self.background,
+        ):
+            raise ValueError("background must be a supported color name or #RRGGBB")
 
 
 def frame_durations(
