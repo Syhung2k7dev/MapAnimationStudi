@@ -38,10 +38,13 @@ def add_recent_project(folder: Path) -> list[Path]:
         return load_recent_projects()
     values = [folder, *(item for item in load_recent_projects() if item != folder)]
     values = values[:MAX_RECENT_PROJECTS]
-    RECENT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = RECENT_FILE.with_suffix(".json.tmp")
-    temporary.write_text(
-        json.dumps([str(item) for item in values], indent=2), encoding="utf-8"
-    )
-    temporary.replace(RECENT_FILE)
+    try:
+        RECENT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temporary = RECENT_FILE.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps([str(item) for item in values], indent=2), encoding="utf-8"
+        )
+        temporary.replace(RECENT_FILE)
+    except OSError:
+        return load_recent_projects()
     return values
