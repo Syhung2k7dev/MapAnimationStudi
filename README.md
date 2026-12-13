@@ -15,7 +15,7 @@ Implemented:
 - Interactive map/preview canvas with mouse-wheel zoom and drag panning.
 - Hybrid matching based on contour proximity and foreground occupancy, with cached sparse road-pixel indices.
 - Sequence matching with previous-frame continuity, histogram scene-cut detection, per-frame content/config/graph cache keys, reuse of unchanged results, and a sequence manifest.
-- Timeline frame slider and play/pause preview.
+- Timeline frame slider and play/pause preview, with shared brightness, contrast, gamma, inversion, and fade effects applied at export.
 - MP4/H.264 export through FFmpeg.
 - GIF export with per-frame timing and PNG sequence export with timing metadata.
 - Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
@@ -24,7 +24,7 @@ Implemented:
 - Imported/relinked source videos are copied into the project and referenced by relative path.
 - Windows PyInstaller build specification and PowerShell build script.
 
-This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Georeferenced road viewport registration, global temporal optimization/optical-flow stabilization, clip editing and keyframed effects, job cancellation/resume, and clean-machine packaging verification remain open work.
+This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Georeferenced road viewport registration, global temporal optimization/optical-flow stabilization, clip editing, transitions, overlays, glow and keyframed effects, job cancellation/resume, and clean-machine packaging verification remain open work.
 
 ## Technology
 
