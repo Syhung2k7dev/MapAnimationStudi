@@ -48,6 +48,7 @@ from map_animation_studio.matching.sequence import (
     match_frame_sequence,
 )
 from map_animation_studio.ui.map_canvas import MapCanvas
+from map_animation_studio.ui.settings_dialog import ProjectSettingsDialog
 from map_animation_studio.project.manager import (
     ProjectError,
     create_project,
@@ -56,7 +57,7 @@ from map_animation_studio.project.manager import (
 )
 from map_animation_studio.video.importer import VideoImportError, inspect_video
 from map_animation_studio.video.frame_extractor import FrameExtractionConfig, extract_frames
-from map_animation_studio.video.preprocessing import process_frame_file
+from map_animation_studio.video.preprocessing import PreprocessingConfig, process_frame_file
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,7 @@ class MainWindow(QMainWindow):
             ("New project", self.new_project),
             ("Open project", self.open_project),
             ("Import video", self.import_video),
+            ("Project settings", self.edit_project_settings),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
             ("Download road graph", self.download_graph),
@@ -157,6 +159,7 @@ class MainWindow(QMainWindow):
             ("New project", self.new_project),
             ("Open project", self.open_project),
             ("Import video", self.import_video),
+            ("Project settings", self.edit_project_settings),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
             ("Download road graph", self.download_graph),
@@ -212,6 +215,23 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Project opened")
         except (ProjectError, MapDataError) as exc:
             QMessageBox.critical(self, "Project error", str(exc))
+
+
+    def edit_project_settings(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        dialog = ProjectSettingsDialog(self.project_data, self)
+        if dialog.exec() != dialog.DialogCode.Accepted:
+            return
+        values = dialog.values()
+        for key, value in values.items():
+            self.project_data[key] = value
+        try:
+            save_project(self.project_folder, self.project_data)
+            self.statusBar().showMessage("Project settings saved")
+        except ProjectError as exc:
+            QMessageBox.critical(self, "Settings error", str(exc))
 
     def import_video(self) -> None:
         if self.project_data is None or self.project_folder is None:
@@ -302,7 +322,12 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Import a video", "Import a valid source video first.")
             return
         destination = self.project_folder / "frames" / "source"
-        config = FrameExtractionConfig(sample_fps=5.0, max_width=1280, max_height=720)
+        video_settings = self.project_data.get("video_processing", {})
+        config = FrameExtractionConfig(
+            sample_fps=float(video_settings.get("sample_fps", 5.0)),
+            max_width=int(video_settings.get("max_width", 1280)),
+            max_height=int(video_settings.get("max_height", 720)),
+        )
 
         def operation(progress):
             return extract_frames(Path(source), destination, config, progress=progress)
@@ -334,12 +359,20 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "No frames", "No extracted frame images were found.")
             return
         destination = self.project_folder / "frames" / "processed"
+        prep_settings = self.project_data.get("preprocessing", {})
+        preprocessing_config = PreprocessingConfig(
+            threshold_mode=str(prep_settings.get("threshold_mode", "otsu")),
+            fixed_threshold=int(prep_settings.get("fixed_threshold", 127)),
+            invert=bool(prep_settings.get("invert", False)),
+            blur_kernel=int(prep_settings.get("blur_kernel", 3)),
+            morph_kernel=int(prep_settings.get("morph_kernel", 3)),
+        )
 
         def operation(progress):
             results = []
             total = len(frame_paths)
             for index, frame_path in enumerate(frame_paths, start=1):
-                results.append(process_frame_file(frame_path, destination))
+                results.append(process_frame_file(frame_path, destination, preprocessing_config))
                 progress(index, total)
             return results
 
@@ -493,9 +526,12 @@ class MainWindow(QMainWindow):
                 self.road_graph,
                 target_mask,
                 config=MatchingConfig(
-                    road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.65)),
-                    road_density_weight=float(matching_settings.get("road_density_weight", 0.35)),
-                    temporal_coherence=float(matching_settings.get("temporal_coherence", 0.0)),
+                    road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
+                    road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
+                    contour_tolerance_px=float(matching_settings.get("contour_tolerance_px", 5.0)),
+                    max_edges=int(matching_settings.get("max_edges", 5000)),
+                    min_score=float(matching_settings.get("min_score", 0.05)),
+                    temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
                 ),
             )
             output = self.project_folder / "matching" / f"{Path(filename).stem}_matched.png"
@@ -531,6 +567,9 @@ class MainWindow(QMainWindow):
         matching_config = MatchingConfig(
             road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
             road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
+            contour_tolerance_px=float(matching_settings.get("contour_tolerance_px", 5.0)),
+            max_edges=int(matching_settings.get("max_edges", 5000)),
+            min_score=float(matching_settings.get("min_score", 0.05)),
             temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
         )
         sequence_config = SequenceMatchingConfig(
