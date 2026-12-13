@@ -563,7 +563,15 @@ class MainWindow(QMainWindow):
         def operation(progress):
             progress(0, 1)
             metadata = rasterize_road_graph(
-                graph, output, RasterConfig(width=1280, height=720, line_thickness=1)
+                graph, output, RasterConfig(
+                    width=1280, height=720, line_thickness=1,
+                    viewport_crop=tuple(self.project_data.get("matching", {}).get(
+                        "viewport_crop", (0.0, 0.0, 1.0, 1.0)
+                    )),
+                    rotation_degrees=float(self.project_data.get("matching", {}).get(
+                        "rotation_degrees", 0.0
+                    )),
+                )
             )
             progress(1, 1)
             return metadata
@@ -609,6 +617,8 @@ class MainWindow(QMainWindow):
             max_edges=int(matching_settings.get("max_edges", 5000)),
             min_score=float(matching_settings.get("min_score", 0.05)),
             temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
+            viewport_crop=tuple(matching_settings.get("viewport_crop", (0.0, 0.0, 1.0, 1.0))),
+            rotation_degrees=float(matching_settings.get("rotation_degrees", 0.0)),
         )
 
         def operation(progress):
@@ -657,6 +667,8 @@ class MainWindow(QMainWindow):
             max_edges=int(matching_settings.get("max_edges", 5000)),
             min_score=float(matching_settings.get("min_score", 0.05)),
             temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
+            viewport_crop=tuple(matching_settings.get("viewport_crop", (0.0, 0.0, 1.0, 1.0))),
+            rotation_degrees=float(matching_settings.get("rotation_degrees", 0.0)),
         )
         sequence_config = SequenceMatchingConfig(
             matching=matching_config,
