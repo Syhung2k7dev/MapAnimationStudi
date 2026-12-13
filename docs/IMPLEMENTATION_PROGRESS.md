@@ -18,7 +18,7 @@ The latest implementation increment expands the first end-to-end workflow beyond
 ### Matching and caching
 - Added a shared normalized viewport transform (crop + rotation) used by both map rasterization and edge preparation, so preview and matcher apply the same framing.
 - Exposed viewport crop fractions and rotation in project settings and included them in matching configuration/cache fingerprints.
-- Upgraded the Hybrid matcher with multi-scale contour distance and morphological skeleton alignment terms; skeletonization uses a bounded working resolution.
+- Upgraded the Hybrid matcher with multi-scale contour distance, morphological skeleton alignment and optional optical-flow-warped previous-road priors; skeletonization uses a bounded working resolution.
 - Added cooperative cancellation to frame extraction, preprocessing, sequence matching, GIF/PNG export and FFmpeg encoding; completed per-frame cache/output is retained where safe for reruns.
 - Changed the Hybrid density score to foreground-mask occupancy.
 - Added SHA-256/configuration-keyed preprocessing cache.
@@ -39,7 +39,7 @@ The latest implementation increment expands the first end-to-end workflow beyond
 ## Still outstanding
 - Viewport registration is configurable as a normalized crop and rotation; geographic control-point registration between a chosen video frame and explicit WGS84 coordinates remains a separate advanced workflow.
 - Road-class styling and spatial indexing for very large road graphs.
-- Connectivity-aware/global edge selection and optical-flow-assisted temporal optimization.
+- Connectivity-aware/global edge selection and global sequence optimization.
 - Inclusive In/Out frame trimming is available in the timeline and applies to MP4, GIF and PNG exports; per-frame duration editing, transitions, overlays, glow and keyframed effects remain.
 - Cooperative cancellation is implemented for long-running jobs; cache cleanup/size limits and automatic partial-run continuation still remain.
 - Deeper project/media checksum validation.
