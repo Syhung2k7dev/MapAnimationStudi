@@ -87,7 +87,7 @@ def extract_frames(
     try:
         while True:
             if cancelled and cancelled():
-                break
+                raise InterruptedError("Frame extraction cancelled.")
             ok, frame = capture.read()
             if not ok:
                 break
