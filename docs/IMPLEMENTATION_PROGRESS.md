@@ -1,0 +1,42 @@
+# Implementation progress log
+
+## Current develop milestone
+
+The latest implementation increment expands the first end-to-end workflow beyond the original MP4-only baseline.
+
+### Desktop and project handling
+- Added project settings for frame sampling, preprocessing thresholding/morphology, matching weights and budgets, temporal scene-cut settings, output dimensions/quality, and timeline effects.
+- Added project integrity reporting for source video, GraphML, extracted frames, processed masks, and matched sequence outputs.
+- Imported/relinked source videos are copied into the project and stored using relative paths.
+- Added source-video relinking and manifest backup/recovery.
+- Added an interactive zoom/pan map and frame canvas with a Fit view control.
+- Moved graph loading, map rasterization, and single-frame matching into background jobs.
+- Routed worker callbacks through MainWindow Qt slots and prevented closing the app while a job is active.
+
+### Matching and caching
+- Changed the Hybrid density score to foreground-mask occupancy.
+- Added SHA-256/configuration-keyed preprocessing cache.
+- Added sequence cache keys using source masks/grayscale, prepared graph raster fingerprint, matching settings, scene-cut state, and previous selected edge IDs.
+- Sequence metadata and manifest writes are atomic.
+
+### Timeline and export
+- Added GIF and PNG sequence export alongside MP4.
+- Added brightness, contrast, gamma, inversion, fade-in, and fade-out effects shared by all three export paths.
+- Added per-frame GIF/PNG progress and FFmpeg machine-readable progress reporting.
+
+### Windows distribution
+- Added a module entry point, PyInstaller one-folder specification, PowerShell build script, and build documentation.
+- FFmpeg remains a separate install requirement for MP4 export.
+
+## Still outstanding
+
+- Geographic viewport crop/rotation and explicit map-to-video registration.
+- Road-class styling and spatial indexing for very large road graphs.
+- Multi-scale shape/skeleton/connectivity scoring and better global edge selection.
+- Optical-flow-assisted temporal optimization.
+- Editable clip timeline, transitions, overlays, glow, and keyframed effects.
+- Cooperative job cancellation, resumable partial runs, and cache cleanup/size limits.
+- Recent-project list and deeper project/media checksum validation.
+- Clean Windows machine build and runtime verification, installer, app icon, final licensing review.
+
+No Windows runtime or visual-quality validation is claimed by this log. The code changes are committed to develop; runtime verification remains a separate step.
