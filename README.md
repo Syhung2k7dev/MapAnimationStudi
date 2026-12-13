@@ -14,7 +14,7 @@ Implemented:
 - OSMnx road graph download from user-entered WGS84 bounds, GraphML persistence, and OSM attribution metadata.
 - Interactive map/preview canvas with mouse-wheel zoom and drag panning, plus shared normalized crop/rotation applied consistently to rasterization and matching.
 - Persistent recent-project menu for the last ten valid projects.
-- Hybrid matching based on contour proximity, foreground occupancy, multi-scale contour shape and morphological skeleton alignment, with cached sparse road-pixel indices.
+- Hybrid matching based on contour proximity, foreground occupancy, multi-scale contour shape, morphological skeleton alignment and optional optical-flow temporal priors, with cached sparse road-pixel indices.
 - Sequence matching with previous-frame continuity, histogram scene-cut detection, per-frame content/config/graph cache keys, reuse of unchanged results, and a sequence manifest.
 - Timeline frame slider, play/pause preview and editable inclusive In/Out trim controls; selected clip range is honored by MP4, GIF and PNG export.
 - Shared brightness, contrast, gamma, inversion and fade effects applied at export.
