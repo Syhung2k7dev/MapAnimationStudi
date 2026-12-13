@@ -9,7 +9,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 | 3 | Video ingestion and frame preprocessing | In progress |
 | 4 | OpenStreetMap acquisition and graph construction | In progress |
 | 5 | Map workspace and road visualization | In progress |
-| 6 | Hybrid road-to-image matching engine | Planned |
+| 6 | Hybrid road-to-image matching engine | In progress |
 | 7 | Temporal matching and flicker reduction | Planned |
 | 8 | Animation timeline and effects | Planned |
 | 9 | Preview and rendering engine | Planned |
@@ -29,6 +29,8 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Optional OSMnx graph download from validated WGS84 bounds, GraphML persistence, and provenance/attribution sidecar.
 - Projected road graph rasterization to a configurable monochrome canvas with edge-ID/projection metadata.
 - Desktop UI can load a GraphML graph, attach it to a project, and display its raster preview.
+- Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
+- Desktop UI can run the baseline matcher against a selected preprocessed mask.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
 
 ## Remaining in current phases
@@ -38,7 +40,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 
 ## Deferred phases
 
-Interactive map navigation, area selection and road styling, hybrid matching, temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
+Interactive map navigation, area selection and road styling, improved/cached hybrid matching, sequence-level temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
 
 ## Development notes
 
