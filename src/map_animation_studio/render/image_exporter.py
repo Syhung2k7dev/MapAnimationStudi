@@ -62,6 +62,7 @@ def export_gif(
     loop: int = 0,
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Write an optimized looping GIF using extracted source-frame durations."""
     _, paths, durations = _read_sequence(sequence_manifest)
@@ -76,6 +77,8 @@ def export_gif(
         elapsed = 0.0
         total_duration = sum(durations)
         for index, (path, duration) in enumerate(zip(paths, durations), start=1):
+            if cancelled and cancelled():
+                raise InterruptedError("GIF export cancelled.")
             with Image.open(path) as source:
                 frame = _fit_image(source.convert("RGBA"), width, height)
                 frame = apply_image_effects(frame, elapsed, total_duration, effects)
@@ -88,6 +91,8 @@ def export_gif(
             output_path, save_all=True, append_images=frames[1:],
             duration=durations_ms, loop=loop, optimize=True, disposal=2,
         )
+    except InterruptedError:
+        raise
     except (OSError, ValueError) as exc:
         raise ImageExportError(f"Could not encode GIF: {exc}") from exc
     finally:
@@ -108,6 +113,7 @@ def export_png_sequence(
     height: int | None = None,
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Copy matched frames into a numbered PNG sequence with timing metadata."""
     manifest, paths, durations = _read_sequence(sequence_manifest)
@@ -120,6 +126,8 @@ def export_png_sequence(
     elapsed = 0.0
     total_duration = sum(durations)
     for index, (source_path, duration) in enumerate(zip(paths, durations)):
+        if cancelled and cancelled():
+            raise InterruptedError("PNG sequence export cancelled; completed images are retained.")
         destination = output_dir / f"frame_{index:06d}.png"
         try:
             with Image.open(source_path) as source:
