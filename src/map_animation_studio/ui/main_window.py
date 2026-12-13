@@ -172,6 +172,7 @@ class MainWindow(QMainWindow):
             self.project_data = create_project(Path(folder), Path(folder).name)
             self.project_folder = Path(folder)
             self.road_graph = None
+            self._clear_preview()
             self._refresh_project()
             self.statusBar().showMessage("Project created")
         except ProjectError as exc:
@@ -185,6 +186,7 @@ class MainWindow(QMainWindow):
             self.project_data = load_project(Path(folder))
             self.project_folder = Path(folder)
             self.road_graph = None
+            self._clear_preview()
             self._refresh_project()
             graph_file = self.project_data.get("map", {}).get("graph_file")
             if graph_file:
@@ -531,6 +533,16 @@ class MainWindow(QMainWindow):
         self._start_background_job("Matching video frame sequence…", operation, completed)
 
 
+
+
+    def _clear_preview(self) -> None:
+        self.preview_timer.stop()
+        self.preview_paths = []
+        self.preview_button.setEnabled(False)
+        self.preview_button.setText("Play preview")
+        self.timeline_slider.setEnabled(False)
+        self.timeline_slider.setRange(0, 0)
+        self.timeline_label.setText("No matched sequence")
 
     def _load_sequence_preview(self, manifest_path: Path) -> None:
         try:
