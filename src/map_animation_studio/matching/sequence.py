@@ -105,11 +105,10 @@ def match_frame_sequence(
 
         scene_difference = _scene_difference(previous_gray, gray)
         scene_cut = bool(
-            config.reset_on_scene_cut
-            and previous_gray is not None
+            previous_gray is not None
             and scene_difference >= config.scene_cut_threshold
         )
-        if scene_cut:
+        if scene_cut and config.reset_on_scene_cut:
             previous_ids.clear()
 
         result = match_road_graph_to_mask(
