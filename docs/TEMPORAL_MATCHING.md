@@ -27,5 +27,5 @@ The desktop app exposes **Match frame sequence**. It runs on a Qt worker thread 
 - The current continuity model is a simple previous-frame edge-ID bonus, not optical-flow tracking or a global temporal optimizer.
 - Histogram scene-cut detection is deliberately lightweight and can be tuned for footage with rapid lighting changes.
 - All frames in a sequence must have the same dimensions.
-- Edge masks are cached in memory for one sequence run; very large graphs or high-resolution videos can consume substantial memory.
+- Sparse road pixel-index arrays are cached in memory for one sequence run; very large graphs or high-resolution videos can still consume substantial memory.
 - Matching is still greedy and does not guarantee a globally optimal road subset.
