@@ -9,6 +9,8 @@ from typing import Any, Iterable
 import cv2
 import numpy as np
 
+from map_animation_studio.map.viewport import apply_viewport, validate_viewport
+
 
 class MatchingError(Exception):
     """Raised when matching inputs are incompatible or unusable."""
@@ -23,6 +25,8 @@ class MatchingConfig:
     min_score: float = 0.05
     temporal_coherence: float = 0.0
     line_thickness: int = 1
+    viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    rotation_degrees: float = 0.0
 
     def validate(self) -> None:
         if self.road_drawing_weight < 0 or self.road_density_weight < 0:
@@ -35,6 +39,7 @@ class MatchingConfig:
             raise ValueError("max_edges and line_thickness must be positive")
         if not 0 <= self.min_score <= 1 or not 0 <= self.temporal_coherence <= 1:
             raise ValueError("min_score and temporal_coherence must be between 0 and 1")
+        validate_viewport(self.viewport_crop, self.rotation_degrees)
 
 
 @dataclass
@@ -82,6 +87,8 @@ def prepare_road_edges(
     graph: Any,
     image_shape: tuple[int, int],
     line_thickness: int = 1,
+    viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
+    rotation_degrees: float = 0.0,
 ) -> list[PreparedRoadEdge]:
     """Project and rasterize each road edge once for repeated frame matching."""
     height, width = image_shape
@@ -126,6 +133,7 @@ def prepare_road_edges(
                 edge_canvas, [points.reshape((-1, 1, 2))], False,
                 255, line_thickness, cv2.LINE_8,
             )
+        edge_canvas = apply_viewport(edge_canvas, viewport_crop, rotation_degrees)
         ys, xs = np.nonzero(edge_canvas)
         if len(xs):
             pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
@@ -154,7 +162,10 @@ def match_road_graph_to_mask(
     ):
         raise MatchingError("target_gray must have the same dimensions as target_mask")
     if prepared_edges is None:
-        prepared_edges = prepare_road_edges(graph, (height, width), config.line_thickness)
+        prepared_edges = prepare_road_edges(
+            graph, (height, width), config.line_thickness,
+            config.viewport_crop, config.rotation_degrees,
+        )
     elif any(edge.image_shape != (height, width) for edge in prepared_edges):
         raise MatchingError("Prepared road edges do not match target image dimensions")
 
