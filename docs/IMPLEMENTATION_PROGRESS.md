@@ -16,6 +16,8 @@ The latest implementation increment expands the first end-to-end workflow beyond
 ### Matching and caching
 - Added a shared normalized viewport transform (crop + rotation) used by both map rasterization and edge preparation, so preview and matcher apply the same framing.
 - Exposed viewport crop fractions and rotation in project settings and included them in matching configuration/cache fingerprints.
+- Upgraded the Hybrid matcher with multi-scale contour distance and morphological skeleton alignment terms; skeletonization uses a bounded working resolution.
+- Added cooperative cancellation to frame extraction, preprocessing, sequence matching, GIF/PNG export and FFmpeg encoding; completed per-frame cache/output is retained where safe for reruns.
 - Changed the Hybrid density score to foreground-mask occupancy.
 - Added SHA-256/configuration-keyed preprocessing cache.
 - Added sequence cache keys using source masks/grayscale, prepared graph raster fingerprint, matching settings, scene-cut state, and previous selected edge IDs.
@@ -31,14 +33,12 @@ The latest implementation increment expands the first end-to-end workflow beyond
 - FFmpeg remains a separate install requirement for MP4 export.
 
 ## Still outstanding
-- Viewport registration is now configurable as a normalized crop and rotation; geographic control-point registration between a chosen video frame and explicit WGS84 coordinates remains a separate advanced workflow.
-
-- Geographic viewport crop/rotation and explicit map-to-video registration.
+- Viewport registration is configurable as a normalized crop and rotation; geographic control-point registration between a chosen video frame and explicit WGS84 coordinates remains a separate advanced workflow.
 - Road-class styling and spatial indexing for very large road graphs.
-- Multi-scale shape/skeleton/connectivity scoring and better global edge selection.
+- Connectivity-aware/global edge selection and optical-flow-assisted temporal optimization.
 - Optical-flow-assisted temporal optimization.
 - Editable clip timeline, transitions, overlays, glow, and keyframed effects.
-- Cooperative job cancellation, resumable partial runs, and cache cleanup/size limits.
+- Cooperative cancellation is implemented for long-running jobs; cache cleanup/size limits and automatic partial-run continuation still remain.
 - Recent-project list and deeper project/media checksum validation.
 - Clean Windows machine build and runtime verification, installer, app icon, final licensing review.
 
