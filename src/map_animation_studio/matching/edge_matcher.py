@@ -38,6 +38,14 @@ class MatchingConfig:
 
 
 @dataclass
+class PreparedRoadEdge:
+    edge_id: str
+    mask: np.ndarray
+    xs: np.ndarray
+    ys: np.ndarray
+
+
+@dataclass
 class MatchResult:
     image: np.ndarray
     selected_edge_ids: list[str]
@@ -71,31 +79,17 @@ def _edge_key(value: Any) -> str:
     return "|".join(str(part) for part in value) if isinstance(value, tuple) else str(value)
 
 
-def match_road_graph_to_mask(
+def prepare_road_edges(
     graph: Any,
-    target_mask: np.ndarray,
-    target_gray: np.ndarray | None = None,
-    config: MatchingConfig | None = None,
-    previous_edge_ids: set[str] | None = None,
-) -> MatchResult:
-    """Select road edges that best reproduce a target foreground mask.
-
-    Drawing score rewards edges close to target contours. Density score rewards
-    edges crossing brighter target pixels. A small temporal bonus can retain
-    previously selected edges to reduce flicker between adjacent frames.
-    """
-    config = config or MatchingConfig()
-    config.validate()
-    if target_mask is None or target_mask.ndim != 2 or target_mask.size == 0:
-        raise MatchingError("target_mask must be a non-empty single-channel image")
+    image_shape: tuple[int, int],
+    line_thickness: int = 1,
+) -> list[PreparedRoadEdge]:
+    """Project and rasterize each road edge once for repeated frame matching."""
+    height, width = image_shape
+    if height < 1 or width < 1 or line_thickness < 1:
+        raise MatchingError("Invalid target dimensions or line thickness")
     if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
-        raise MatchingError("Cannot match an empty road graph")
-    height, width = target_mask.shape
-    if target_gray is not None and (
-        target_gray.ndim != 2 or target_gray.shape != target_mask.shape
-    ):
-        raise MatchingError("target_gray must have the same dimensions as target_mask")
-
+        raise MatchingError("Cannot prepare an empty road graph")
     ox = _load_osmnx()
     try:
         projected = ox.project_graph(graph)
@@ -118,6 +112,51 @@ def match_road_graph_to_mask(
     scale = min((width - 2 * margin) / span_x, (height - 2 * margin) / span_y)
     offset_x = (width - span_x * scale) / 2
     offset_y = (height - span_y * scale) / 2
+    prepared: list[PreparedRoadEdge] = []
+
+    for edge_id, row in edges.iterrows():
+        edge_canvas = np.zeros((height, width), dtype=np.uint8)
+        for line in _iter_lines(row.geometry):
+            coords = np.asarray(line.coords, dtype=np.float64)
+            if len(coords) < 2:
+                continue
+            px = offset_x + (coords[:, 0] - min_x) * scale
+            py = height - (offset_y + (coords[:, 1] - min_y) * scale)
+            points = np.rint(np.column_stack((px, py))).astype(np.int32)
+            cv2.polylines(
+                edge_canvas, [points.reshape((-1, 1, 2))], False,
+                255, line_thickness, cv2.LINE_8,
+            )
+        ys, xs = np.nonzero(edge_canvas)
+        if len(xs):
+            prepared.append(PreparedRoadEdge(_edge_key(edge_id), edge_canvas, xs, ys))
+    if not prepared:
+        raise MatchingError("Road graph has no rasterizable edges")
+    return prepared
+
+
+def match_road_graph_to_mask(
+    graph: Any,
+    target_mask: np.ndarray,
+    target_gray: np.ndarray | None = None,
+    config: MatchingConfig | None = None,
+    previous_edge_ids: set[str] | None = None,
+    prepared_edges: list[PreparedRoadEdge] | None = None,
+) -> MatchResult:
+    """Select road edges that best reproduce a target foreground mask."""
+    config = config or MatchingConfig()
+    config.validate()
+    if target_mask is None or target_mask.ndim != 2 or target_mask.size == 0:
+        raise MatchingError("target_mask must be a non-empty single-channel image")
+    height, width = target_mask.shape
+    if target_gray is not None and (
+        target_gray.ndim != 2 or target_gray.shape != target_mask.shape
+    ):
+        raise MatchingError("target_gray must have the same dimensions as target_mask")
+    if prepared_edges is None:
+        prepared_edges = prepare_road_edges(graph, (height, width), config.line_thickness)
+    elif any(edge.mask.shape != target_mask.shape for edge in prepared_edges):
+        raise MatchingError("Prepared road edges do not match target image dimensions")
 
     mask = np.where(target_mask > 0, 255, 0).astype(np.uint8)
     contour_map = np.zeros_like(mask)
@@ -128,49 +167,31 @@ def match_road_graph_to_mask(
         cv2.bitwise_not(contour_map), cv2.DIST_L2, 3
     )
     gray = (
-        np.where(mask > 0, 255, 0).astype(np.uint8)
+        mask
         if target_gray is None
         else np.clip(target_gray, 0, 255).astype(np.uint8)
     )
 
     candidates: list[dict[str, Any]] = []
-    line_type = cv2.LINE_8
-    for edge_id, row in edges.iterrows():
-        edge_canvas = np.zeros_like(mask)
-        drew = False
-        for line in _iter_lines(row.geometry):
-            coords = np.asarray(line.coords, dtype=np.float64)
-            if len(coords) < 2:
-                continue
-            px = offset_x + (coords[:, 0] - min_x) * scale
-            py = height - (offset_y + (coords[:, 1] - min_y) * scale)
-            points = np.rint(np.column_stack((px, py))).astype(np.int32)
-            cv2.polylines(
-                edge_canvas, [points.reshape((-1, 1, 2))], False,
-                255, config.line_thickness, line_type,
-            )
-            drew = True
-        if not drew:
-            continue
-        ys, xs = np.nonzero(edge_canvas)
-        if len(xs) == 0:
-            continue
-        proximity = float(np.exp(-distance_to_contour[ys, xs] / config.contour_tolerance_px).mean())
+    weight_sum = config.road_drawing_weight + config.road_density_weight
+    for edge in prepared_edges:
+        ys, xs = edge.ys, edge.xs
+        proximity = float(
+            np.exp(-distance_to_contour[ys, xs] / config.contour_tolerance_px).mean()
+        )
         density = float(gray[ys, xs].mean() / 255.0)
-        drawing = proximity
-        combined = (
-            config.road_drawing_weight * drawing
+        score = (
+            config.road_drawing_weight * proximity
             + config.road_density_weight * density
-        ) / (config.road_drawing_weight + config.road_density_weight)
-        key = _edge_key(edge_id)
-        if previous_edge_ids and key in previous_edge_ids:
-            combined = min(1.0, combined + config.temporal_coherence * 0.1)
+        ) / weight_sum
+        if previous_edge_ids and edge.edge_id in previous_edge_ids:
+            score = min(1.0, score + config.temporal_coherence * 0.1)
         candidates.append({
-            "id": key,
-            "score": float(combined),
-            "drawing": drawing,
+            "id": edge.edge_id,
+            "score": float(score),
+            "drawing": proximity,
             "density": density,
-            "mask": edge_canvas,
+            "mask": edge.mask,
         })
 
     candidates.sort(key=lambda item: (-item["score"], item["id"]))
@@ -179,7 +200,6 @@ def match_road_graph_to_mask(
     for candidate in candidates:
         if len(selected) >= config.max_edges or candidate["score"] < config.min_score:
             break
-        # Avoid spending the edge budget on roads that add almost no new pixels.
         edge_mask = candidate["mask"]
         new_pixels = cv2.countNonZero(cv2.bitwise_and(edge_mask, cv2.bitwise_not(output)))
         total_pixels = max(1, cv2.countNonZero(edge_mask))
@@ -199,7 +219,7 @@ def match_road_graph_to_mask(
         for item in selected
     ]
     metadata = {
-        "algorithm": "hybrid-greedy-v1",
+        "algorithm": "hybrid-greedy-v2",
         "input_width": width,
         "input_height": height,
         "candidate_edges": len(candidates),
