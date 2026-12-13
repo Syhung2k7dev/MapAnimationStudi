@@ -797,9 +797,8 @@ class MainWindow(QMainWindow):
                 for record in records
                 if record.get("output_image")
             ]
-            paths = [path for path in paths if path.is_file()]
-            if not paths:
-                raise ValueError("No matched preview images were found")
+            if not paths or any(not path.is_file() for path in paths):
+                raise ValueError("One or more matched preview images are missing; check project integrity before previewing.")
             self.preview_paths = paths
             self.preview_fps = max(0.1, float(manifest.get("input_fps", 5.0)))
             self.timeline_slider.blockSignals(True)
