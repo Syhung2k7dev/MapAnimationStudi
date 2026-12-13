@@ -638,6 +638,8 @@ class MainWindow(QMainWindow):
             temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
             viewport_crop=tuple(matching_settings.get("viewport_crop", (0.0, 0.0, 1.0, 1.0))),
             rotation_degrees=float(matching_settings.get("rotation_degrees", 0.0)),
+            multi_scale_weight=float(matching_settings.get("multi_scale_weight", 0.15)),
+            skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
         )
 
         def operation(progress):
@@ -825,7 +827,8 @@ class MainWindow(QMainWindow):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = encode_sequence(
-                manifest, output_path, settings, effects=effects, progress=progress
+                manifest, output_path, settings, effects=effects, progress=progress,
+                cancelled=progress.is_cancelled,
             )
             progress(1, 1)
             return result
