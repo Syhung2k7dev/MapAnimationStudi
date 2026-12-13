@@ -339,12 +339,14 @@ class MainWindow(QMainWindow):
         dialog = QProgressDialog(title, None, 0, 0, self)
         dialog.setWindowTitle("Processing")
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        dialog.setCancelButton(None)
+        dialog.setCancelButton("Cancel")
+        dialog.canceled.connect(self._cancel_background_job)
         dialog.setMinimumDuration(0)
         self._job_callback = on_complete
         worker.progress.connect(self._on_job_progress)
         worker.completed.connect(self._on_job_completed)
         worker.failed.connect(self._on_job_failed)
+        worker.cancelled.connect(self._on_job_cancelled)
         worker.finished.connect(dialog.close)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
@@ -370,6 +372,18 @@ class MainWindow(QMainWindow):
         callback = self._job_callback
         if callback is not None:
             callback(result)
+
+    @Slot()
+    def _cancel_background_job(self) -> None:
+        if self._job_worker is not None:
+            self._job_worker.cancel()
+            if self._job_dialog is not None:
+                self._job_dialog.setLabelText("Cancelling safely…")
+                self._job_dialog.setCancelButton(None)
+
+    @Slot()
+    def _on_job_cancelled(self) -> None:
+        self.statusBar().showMessage("Operation cancelled · completed cache/output files were retained where possible")
 
     @Slot(str)
     def _on_job_failed(self, message: str) -> None:
@@ -399,7 +413,10 @@ class MainWindow(QMainWindow):
         )
 
         def operation(progress):
-            return extract_frames(source, destination, config, progress=progress)
+            return extract_frames(
+                source, destination, config, progress=progress,
+                cancelled=progress.is_cancelled,
+            )
 
         def completed(frames):
             QMessageBox.information(
@@ -441,6 +458,8 @@ class MainWindow(QMainWindow):
             results = []
             total = len(frame_paths)
             for index, frame_path in enumerate(frame_paths, start=1):
+                if progress.is_cancelled():
+                    raise InterruptedError("Frame preprocessing cancelled; completed cache files are retained.")
                 results.append(process_frame_file(frame_path, destination, preprocessing_config))
                 progress(index, total)
             return results
@@ -680,7 +699,8 @@ class MainWindow(QMainWindow):
 
         def operation(progress):
             return match_frame_sequence(
-                graph, processed_dir, output_dir, sequence_config, progress=progress
+                graph, processed_dir, output_dir, sequence_config, progress=progress,
+                cancelled=progress.is_cancelled,
             )
 
         def completed(summary):
@@ -842,7 +862,8 @@ class MainWindow(QMainWindow):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = export_gif(
-                manifest, output_path, width, height, effects=effects, progress=progress
+                manifest, output_path, width, height, effects=effects, progress=progress,
+                cancelled=progress.is_cancelled,
             )
             progress(1, 1)
             return result
@@ -876,7 +897,8 @@ class MainWindow(QMainWindow):
         def operation(progress):
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = export_png_sequence(
-                manifest, output_dir, width, height, effects=effects, progress=progress
+                manifest, output_dir, width, height, effects=effects, progress=progress,
+                cancelled=progress.is_cancelled,
             )
             progress(result["frame_count"], result["frame_count"])
             return result
@@ -895,9 +917,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._job_thread is not None:
+            self._cancel_background_job()
             QMessageBox.information(
-                self, "Operation in progress",
-                "Wait for the current background operation to finish before closing the application.",
+                self, "Cancelling operation",
+                "The application will remain open until the current operation reaches a safe cancellation point.",
             )
             event.ignore()
             return
