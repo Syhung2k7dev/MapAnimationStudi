@@ -31,7 +31,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Desktop UI can load a GraphML graph, attach it to a project, and display its raster preview.
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
-- Sequence matching now prepares projected road-edge masks once per run, applies previous-frame edge continuity, detects scene cuts with grayscale histograms, resets temporal state when needed, and saves a sequence manifest.
+- Sequence matching now prepares projected road edges once per run as sparse pixel-index arrays, applies previous-frame edge continuity, detects scene cuts with grayscale histograms, resets temporal state when needed, and saves a sequence manifest.
 - Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
 - Desktop OSM graph download using user-entered WGS84 bounds and selectable network type, persisted in the project.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
