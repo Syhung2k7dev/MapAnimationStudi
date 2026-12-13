@@ -102,7 +102,8 @@ def match_frame_sequence(
     if first_mask is None:
         raise MatchingError(f"Could not read processed mask: {masks[0]}")
     prepared_edges = prepare_road_edges(
-        graph, first_mask.shape, config.matching.line_thickness
+        graph, first_mask.shape, config.matching.line_thickness,
+        config.matching.viewport_crop, config.matching.rotation_degrees,
     )
     graph_digest = hashlib.sha256()
     for edge in prepared_edges:
