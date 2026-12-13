@@ -1,6 +1,7 @@
 """Frame-sequence matching with temporal edge continuity and scene-cut resets."""
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
+from map_animation_studio.core.cache import file_fingerprint
 from map_animation_studio.matching.edge_matcher import (
     MatchingConfig,
     MatchingError,
@@ -102,6 +104,11 @@ def match_frame_sequence(
     prepared_edges = prepare_road_edges(
         graph, first_mask.shape, config.matching.line_thickness
     )
+    graph_digest = hashlib.sha256()
+    for edge in prepared_edges:
+        graph_digest.update(edge.edge_id.encode("utf-8"))
+        graph_digest.update(edge.pixel_indices.tobytes())
+    prepared_fingerprint = graph_digest.hexdigest()
     previous_ids: set[str] = set()
     previous_gray: np.ndarray | None = None
     records: list[dict[str, Any]] = []
@@ -124,17 +131,38 @@ def match_frame_sequence(
         if scene_cut and config.reset_on_scene_cut:
             previous_ids.clear()
 
-        result = match_road_graph_to_mask(
-            graph,
-            mask,
-            target_gray=gray,
-            config=config.matching,
-            previous_edge_ids=previous_ids,
-            prepared_edges=prepared_edges,
-        )
         output_path = output_dir / f"{mask_path.stem.replace('_mask', '')}_roads.png"
-        metadata = save_match_result(result, output_path)
-        previous_ids = set(result.selected_edge_ids)
+        metadata_path = output_path.with_suffix(".json")
+        cache_digest = hashlib.sha256()
+        cache_digest.update(file_fingerprint(mask_path).encode("ascii"))
+        if gray_path.is_file():
+            cache_digest.update(file_fingerprint(gray_path).encode("ascii"))
+        cache_digest.update(prepared_fingerprint.encode("ascii"))
+        cache_digest.update(json.dumps(asdict(config.matching), sort_keys=True).encode("utf-8"))
+        cache_digest.update(json.dumps(sorted(previous_ids)).encode("utf-8"))
+        cache_digest.update(str(scene_cut).encode("ascii"))
+        sequence_cache_key = cache_digest.hexdigest()
+        metadata = None
+        if output_path.is_file() and metadata_path.is_file():
+            try:
+                cached_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                if cached_metadata.get("sequence_cache_key") == sequence_cache_key:
+                    metadata = cached_metadata
+            except (OSError, json.JSONDecodeError):
+                metadata = None
+        if metadata is None:
+            result = match_road_graph_to_mask(
+                graph,
+                mask,
+                target_gray=gray,
+                config=config.matching,
+                previous_edge_ids=previous_ids,
+                prepared_edges=prepared_edges,
+            )
+            metadata = save_match_result(result, output_path)
+            metadata["sequence_cache_key"] = sequence_cache_key
+            metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        previous_ids = set(metadata.get("selected_edge_ids", []))
         previous_gray = gray
         records.append({
             "index": index - 1 + config.start_index,
@@ -151,7 +179,7 @@ def match_frame_sequence(
             progress(index, total)
 
     manifest = {
-        "algorithm": "hybrid-sequence-v2-cached-edges",
+        "algorithm": "hybrid-sequence-v3-resumable-cache",
         "processed_dir": str(processed_dir),
         "output_dir": str(output_dir),
         "frame_count": len(records),
