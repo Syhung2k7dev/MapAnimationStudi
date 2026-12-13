@@ -173,7 +173,7 @@ def match_frame_sequence(
             "scene_cut": scene_cut,
             "selected_edges": metadata["selected_edges"],
             "candidate_edges": metadata["candidate_edges"],
-            "selected_edge_ids": result.selected_edge_ids,
+            "selected_edge_ids": metadata.get("selected_edge_ids", []),
         })
         if progress:
             progress(index, total)
