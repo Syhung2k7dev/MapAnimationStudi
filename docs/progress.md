@@ -18,3 +18,8 @@
 - Overpass can still be slow/rate-limited depending on network/time; user may need retry/smaller bbox.
 - No full end-to-end GUI manual test on real user workflow/video in this session.
 - Remaining product gaps from roadmap still open (full registration click-pick UI, global temporal optimization, advanced timeline, packaging verification).
+
+### Graph loading stuck (.osm manual load)
+- Reproduced: small .osm XML loads fine; large OSM exports can block in ox.graph_from_xml() with no cancel/feedback.
+- Fix: load_graph now runs in cancellable subprocess (same pattern as download), converts .osm/.xml to cached .graphml in project map/ for faster reload, then loads graph.
+- Verified: compile pass; small .osm and .graphml load smoke tests pass.
