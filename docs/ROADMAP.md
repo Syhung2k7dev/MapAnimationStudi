@@ -11,7 +11,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 | 5 | Map workspace and road visualization | In progress; zoom/pan canvas exists, viewport registration remains |
 | 6 | Hybrid road-to-image matching | In progress; foreground/contour scoring and sparse edge cache |
 | 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset and resumable per-frame cache |
-| 8 | Timeline and effects | In progress; timestamp timing and basic playback, editing/effects remain |
+| 8 | Timeline and effects | In progress; timestamp timing, preview and export-time brightness/contrast/gamma/invert/fades; clip editing remains |
 | 9 | Preview and rendering | In progress; frame preview and FFmpeg rendering |
 | 10 | MP4, GIF and PNG export | Implemented first versions; output verification still required |
 | 11 | Performance, caching and recovery | In progress; preprocessing and sequence caches, project backup/recovery |
@@ -31,6 +31,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Hybrid matching using contour proximity and foreground occupancy; sparse road-pixel arrays are reused across a sequence.
 - Sequence matching with prior-frame edge continuity, histogram scene-cut detection/reset, per-frame metadata, and sequence manifest.
 - Timeline timing reconstructed from source timestamps, plus a frame slider and play/pause preview.
+- Shared export-time brightness, contrast, gamma, inversion, and fade-in/fade-out effects across MP4, GIF, and PNG.
 - MP4/H.264 export through FFmpeg.
 - GIF export with frame durations and PNG sequence export with a timing manifest.
 - Qt background workers with GUI-thread result/error/progress handling.
