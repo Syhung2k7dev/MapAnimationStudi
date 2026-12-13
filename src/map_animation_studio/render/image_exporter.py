@@ -15,7 +15,7 @@ class ImageExportError(Exception):
     """Raised when image-sequence export fails."""
 
 
-def _read_sequence(manifest_path: Path) -> tuple[dict[str, Any], list[Path], list[float]]:
+def _read_sequence(manifest_path: Path, start_frame: int = 0, end_frame: int | None = None) -> tuple[dict[str, Any], list[Path], list[float]]:
     manifest_path = manifest_path.expanduser().resolve()
     if not manifest_path.is_file():
         raise ImageExportError(f"Sequence manifest does not exist: {manifest_path}")
@@ -39,7 +39,12 @@ def _read_sequence(manifest_path: Path) -> tuple[dict[str, Any], list[Path], lis
         value = record.get("timestamp_seconds")
         timestamps.append(None if value is None else float(value))
     durations = frame_durations(timestamps, float(manifest.get("input_fps", 5.0)))
-    return manifest, paths, durations
+    if start_frame < 0 or (end_frame is not None and end_frame < start_frame):
+        raise ImageExportError("Invalid clip frame range")
+    last_frame = len(paths) - 1 if end_frame is None else min(end_frame, len(paths) - 1)
+    if start_frame > last_frame:
+        raise ImageExportError("Clip start is beyond the available sequence")
+    return manifest, paths[start_frame:last_frame + 1], durations[start_frame:last_frame + 1]
 
 
 def _fit_image(image: Image.Image, width: int | None, height: int | None) -> Image.Image:
@@ -63,9 +68,11 @@ def export_gif(
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    start_frame: int = 0,
+    end_frame: int | None = None,
 ) -> dict[str, Any]:
     """Write an optimized looping GIF using extracted source-frame durations."""
-    _, paths, durations = _read_sequence(sequence_manifest)
+    _, paths, durations = _read_sequence(sequence_manifest, start_frame, end_frame)
     output_path = output_path.expanduser().resolve()
     if output_path.suffix.lower() != ".gif":
         raise ImageExportError("GIF output path must end in .gif")
@@ -114,9 +121,11 @@ def export_png_sequence(
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    start_frame: int = 0,
+    end_frame: int | None = None,
 ) -> dict[str, Any]:
     """Copy matched frames into a numbered PNG sequence with timing metadata."""
-    manifest, paths, durations = _read_sequence(sequence_manifest)
+    manifest, paths, durations = _read_sequence(sequence_manifest, start_frame, end_frame)
     output_dir = output_dir.expanduser().resolve()
     if output_dir == Path(sequence_manifest).expanduser().resolve().parent:
         raise ImageExportError("Choose a PNG output folder different from the matched sequence folder")
