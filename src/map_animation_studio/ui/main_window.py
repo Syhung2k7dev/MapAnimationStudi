@@ -1,5 +1,6 @@
 import json
 import logging
+import shutil
 from pathlib import Path
 
 import cv2
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
             ("New project", self.new_project),
             ("Open project", self.open_project),
             ("Import video", self.import_video),
+            ("Relink source video", self.relink_source_video),
             ("Project settings", self.edit_project_settings),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
@@ -233,6 +235,42 @@ class MainWindow(QMainWindow):
         except ProjectError as exc:
             QMessageBox.critical(self, "Settings error", str(exc))
 
+
+    def _project_asset_path(self, value: str | Path | None) -> Path | None:
+        if not value:
+            return None
+        path = Path(value).expanduser()
+        if not path.is_absolute() and self.project_folder is not None:
+            path = self.project_folder / path
+        return path.resolve()
+
+    def relink_source_video(self) -> None:
+        if self.project_folder is None or self.project_data is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Relink source video", "",
+            "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*.*)",
+        )
+        if not filename:
+            return
+        try:
+            source_path = Path(filename).expanduser().resolve()
+            info = inspect_video(source_path)
+            destination = self.project_folder / "source" / source_path.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if source_path != destination.resolve():
+                shutil.copy2(source_path, destination)
+            self.project_data["source_video"] = str(destination.relative_to(self.project_folder))
+            self.project_data["video"] = {
+                key: info[key] for key in ("fps", "width", "height", "duration_seconds")
+            }
+            save_project(self.project_folder, self.project_data)
+            self._refresh_project()
+            self.statusBar().showMessage("Source video relinked and copied into project")
+        except (VideoImportError, OSError, ProjectError) as exc:
+            QMessageBox.critical(self, "Relink failed", str(exc))
+
     def import_video(self) -> None:
         if self.project_data is None or self.project_folder is None:
             QMessageBox.information(self, "Open a project", "Create or open a project first.")
@@ -244,18 +282,23 @@ class MainWindow(QMainWindow):
         if not filename:
             return
         try:
-            info = inspect_video(Path(filename))
-            self.project_data["source_video"] = info["path"]
+            source_path = Path(filename).expanduser().resolve()
+            info = inspect_video(source_path)
+            project_source = self.project_folder / "source" / source_path.name
+            project_source.parent.mkdir(parents=True, exist_ok=True)
+            if source_path != project_source.resolve():
+                shutil.copy2(source_path, project_source)
+            self.project_data["source_video"] = str(project_source.relative_to(self.project_folder))
             self.project_data["video"] = {
                 key: info[key] for key in ("fps", "width", "height", "duration_seconds")
             }
             save_project(self.project_folder, self.project_data)
             self.video_label.setText(
-                f"{Path(filename).name}\n{info['width']} × {info['height']} · "
+                f"{source_path.name}\n{info['width']} × {info['height']} · "
                 f"{info['fps']:.3f} FPS · {info['duration_seconds']:.2f} seconds · "
-                f"{info['frame_count']} frames"
+                f"{info['frame_count']} frames · copied into project"
             )
-            self.statusBar().showMessage("Video imported and metadata saved")
+            self.statusBar().showMessage("Video copied into project and metadata saved")
         except (VideoImportError, ProjectError) as exc:
             logger.exception("Video import failed")
             QMessageBox.critical(self, "Video import error", str(exc))
@@ -317,8 +360,9 @@ class MainWindow(QMainWindow):
         if self.project_data is None or self.project_folder is None:
             QMessageBox.information(self, "Open a project", "Create or open a project first.")
             return
-        source = self.project_data.get("source_video")
-        if not source or not Path(source).is_file():
+        source_value = self.project_data.get("source_video")
+        source = self._project_asset_path(source_value) if source_value else None
+        if source is None or not source.is_file():
             QMessageBox.information(self, "Import a video", "Import a valid source video first.")
             return
         destination = self.project_folder / "frames" / "source"
@@ -330,7 +374,7 @@ class MainWindow(QMainWindow):
         )
 
         def operation(progress):
-            return extract_frames(Path(source), destination, config, progress=progress)
+            return extract_frames(source, destination, config, progress=progress)
 
         def completed(frames):
             QMessageBox.information(
@@ -800,9 +844,12 @@ class MainWindow(QMainWindow):
             self.project_label.setText(
                 f"Project: {self.project_data.get('name')}\n{self.project_folder}"
             )
-            source = self.project_data.get("source_video")
-            self.video_label.setText(
-                f"Source video: {source}" if source else "Project ready. Import a video to begin."
-            )
+            source = self._project_asset_path(self.project_data.get("source_video"))
+            if source and source.is_file():
+                self.video_label.setText(f"Source video: {source}")
+            elif source:
+                self.video_label.setText(f"Source video is missing: {source} · use Relink source video")
+            else:
+                self.video_label.setText("Project ready. Import a video to begin.")
             self.map_label.setPixmap(QPixmap())
             self.map_label.setText("Load a saved OSM GraphML file to create a road raster preview.")
