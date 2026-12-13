@@ -792,7 +792,9 @@ class MainWindow(QMainWindow):
         def operation(progress):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
-            result = encode_sequence(manifest, output_path, settings, effects=effects)
+            result = encode_sequence(
+                manifest, output_path, settings, effects=effects, progress=progress
+            )
             progress(1, 1)
             return result
 
