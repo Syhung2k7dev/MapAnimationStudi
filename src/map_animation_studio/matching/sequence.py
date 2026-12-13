@@ -10,7 +10,7 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
-from map_animation_studio.core.cache import file_fingerprint
+from map_animation_studio.core.cache import file_fingerprint, write_cache_metadata
 from map_animation_studio.matching.edge_matcher import (
     MatchingConfig,
     MatchingError,
@@ -161,7 +161,7 @@ def match_frame_sequence(
             )
             metadata = save_match_result(result, output_path)
             metadata["sequence_cache_key"] = sequence_cache_key
-            metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+            write_cache_metadata(metadata_path, metadata)
         previous_ids = set(metadata.get("selected_edge_ids", []))
         previous_gray = gray
         records.append({
@@ -195,7 +195,9 @@ def match_frame_sequence(
     }
     manifest_path = output_dir / "sequence.json"
     try:
-        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        temporary_manifest = manifest_path.with_suffix(".json.tmp")
+        temporary_manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        temporary_manifest.replace(manifest_path)
     except OSError as exc:
         raise MatchingError(f"Could not save sequence manifest: {exc}") from exc
     return SequenceMatchSummary(
