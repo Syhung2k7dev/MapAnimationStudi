@@ -25,7 +25,7 @@ from map_animation_studio.app.workers import JobWorker
 from map_animation_studio.animation.timeline import TimelineSettings
 from map_animation_studio.render.ffmpeg_encoder import encode_sequence
 from map_animation_studio.render.image_exporter import (
-    ImageExportError, export_gif, export_png_sequence,
+    export_gif, export_png_sequence,
 )
 from map_animation_studio.core.config import ensure_app_dirs
 from map_animation_studio.map.osm_provider import (
