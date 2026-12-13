@@ -9,8 +9,8 @@ The project is organized into 12 major phases. Status reflects code currently pr
 | 3 | Video ingestion and frame preprocessing | In progress |
 | 4 | OpenStreetMap acquisition and graph construction | In progress |
 | 5 | Map workspace and road visualization | In progress |
-| 6 | Hybrid road-to-image matching engine | In progress |
-| 7 | Temporal matching and flicker reduction | Planned |
+| 6 | Hybrid road-to-image matching engine | In progress (cached edge preparation added) |
+| 7 | Temporal matching and flicker reduction | In progress (sequence baseline) |
 | 8 | Animation timeline and effects | Planned |
 | 9 | Preview and rendering engine | Planned |
 | 10 | MP4, GIF, and PNG export | Planned |
@@ -31,6 +31,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Desktop UI can load a GraphML graph, attach it to a project, and display its raster preview.
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
+- Sequence matching now prepares projected road-edge masks once per run, applies previous-frame edge continuity, detects scene cuts with grayscale histograms, resets temporal state when needed, and saves a sequence manifest.
 - Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
 - Desktop OSM graph download using user-entered WGS84 bounds and selectable network type, persisted in the project.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
@@ -42,7 +43,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 
 ## Deferred phases
 
-Interactive map navigation, area selection and road styling, improved/cached hybrid matching, sequence-level temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
+Interactive map navigation, area selection and road styling, further optimized hybrid matching, optical-flow/global temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
 
 ## Development notes
 
