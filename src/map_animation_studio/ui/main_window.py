@@ -1,6 +1,8 @@
 import logging
 from pathlib import Path
 
+import cv2
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
@@ -18,6 +20,12 @@ from PySide6.QtWidgets import (
 from map_animation_studio.core.config import ensure_app_dirs
 from map_animation_studio.map.osm_provider import MapDataError, load_road_graph
 from map_animation_studio.map.rasterizer import RasterConfig, RasterizationError, rasterize_road_graph
+from map_animation_studio.matching.edge_matcher import (
+    MatchingConfig,
+    MatchingError,
+    match_road_graph_to_mask,
+    save_match_result,
+)
 from map_animation_studio.project.manager import (
     ProjectError,
     create_project,
@@ -61,6 +69,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
+            ("Match target mask", self.match_target_mask),
         )
         for title, callback in action_items:
             button = QPushButton(title)
@@ -101,6 +110,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
+            ("Match target mask", self.match_target_mask),
         ):
             action = QAction(title, self)
             action.triggered.connect(callback)
@@ -223,6 +233,48 @@ class MainWindow(QMainWindow):
         except RasterizationError as exc:
             logger.exception("Map rasterization failed")
             QMessageBox.critical(self, "Map preview error", str(exc))
+
+
+    def match_target_mask(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        if self.road_graph is None:
+            QMessageBox.information(self, "Load a road graph", "Load a GraphML road graph first.")
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Choose preprocessed target mask", str(self.project_folder / "frames"),
+            "Image files (*.png *.jpg *.jpeg *.bmp);;All files (*.*)",
+        )
+        if not filename:
+            return
+        try:
+            target_mask = cv2.imread(filename, cv2.IMREAD_GRAYSCALE)
+            if target_mask is None:
+                raise MatchingError(f"Could not read target mask: {filename}")
+            matching_settings = self.project_data.get("matching", {})
+            result = match_road_graph_to_mask(
+                self.road_graph,
+                target_mask,
+                config=MatchingConfig(
+                    road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.65)),
+                    road_density_weight=float(matching_settings.get("road_density_weight", 0.35)),
+                    temporal_coherence=float(matching_settings.get("temporal_coherence", 0.0)),
+                ),
+            )
+            output = self.project_folder / "matching" / f"{Path(filename).stem}_matched.png"
+            metadata = save_match_result(result, output)
+            self.map_label.setPixmap(QPixmap(str(output)))
+            self.map_label.setToolTip(
+                f"{metadata['selected_edges']:,} selected / "
+                f"{metadata['candidate_edges']:,} candidate edges"
+            )
+            self.statusBar().showMessage(
+                f"Hybrid match saved · {metadata['selected_edges']:,} roads selected"
+            )
+        except (MatchingError, OSError, ValueError) as exc:
+            logger.exception("Road-to-mask matching failed")
+            QMessageBox.critical(self, "Matching error", str(exc))
 
     def _refresh_project(self) -> None:
         if self.project_folder and self.project_data:
