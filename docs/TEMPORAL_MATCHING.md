@@ -10,7 +10,8 @@ The sequence runner matches the preprocessed video masks in filename order and k
 4. Compare 32-bin grayscale histograms against the previous frame.
 5. If the normalized scene difference reaches `scene_cut_threshold`, clear the previous edge selection when scene-cut resets are enabled.
 6. Run the Hybrid greedy matcher using the prepared road-edge masks and previous selected edge IDs.
-7. Save each frame result and write `matching/sequence/sequence.json`.
+7. Check the per-frame cache key (source mask/grayscale hashes, prepared graph raster fingerprint, matching settings, previous selected edge IDs, and scene-cut state). Reuse a valid result or recompute it.
+8. Save each frame result and atomically write `matching/sequence/sequence.json`.
 
 ## Configuration
 
@@ -28,4 +29,5 @@ The desktop app exposes **Match frame sequence**. It runs on a Qt worker thread 
 - Histogram scene-cut detection is deliberately lightweight and can be tuned for footage with rapid lighting changes.
 - All frames in a sequence must have the same dimensions.
 - Sparse road pixel-index arrays are cached in memory for one sequence run; very large graphs or high-resolution videos can still consume substantial memory.
+- Per-frame results are resumable when their source, graph raster, matching settings, and previous-frame state are unchanged.
 - Matching is still greedy and does not guarantee a globally optimal road subset.
