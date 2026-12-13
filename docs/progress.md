@@ -24,3 +24,4 @@
 - Fix: load_graph now runs in cancellable subprocess (same pattern as download), converts .osm/.xml to cached .graphml in project map/ for faster reload, then loads graph.
 - Verified: compile pass; small .osm and .graphml load smoke tests pass.
 - Extra fix: removed blocking in-process graph reload after subprocess load; subprocess now returns graph via temp pickle and main process deserializes it (cancellable heavy step).
+- Added .pbf loading support (when OSMnx/pyosmium available), clearer load logging, and file dialog support.
