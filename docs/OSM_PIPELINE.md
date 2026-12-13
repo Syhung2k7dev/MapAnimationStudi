@@ -21,3 +21,17 @@ Install the optional dependencies with `pip install -e ".[geo]"`. Network access
 OpenStreetMap data is © OpenStreetMap contributors and is available under the Open Database License (ODbL). Keep attribution with derived exports and review ODbL obligations before distributing derived databases.
 
 This is the acquisition/storage foundation only. It does not yet provide an interactive map canvas, graph styling, geospatial matching, or tile rendering.
+
+
+## Desktop download workflow
+
+The main window's **Download road graph** action requests a WGS84 bounding box in this order:
+
+`north,south,east,west`
+
+It then lets the user choose a network type (drive, walk, bike, all, or drive service), downloads the graph using OSMnx on a background worker, and saves:
+- `map/roads.graphml`
+- `map/roads.metadata.json`
+- The relative GraphML path and bounds in `project.json`
+
+The coordinate field is intentionally blank: the application does not assume the user's location. Keep download areas reasonably sized, reuse project graph files, and follow OpenStreetMap/Overpass usage policies. The download worker currently reports completion but does not provide granular network progress or cancellation.
