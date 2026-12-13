@@ -15,3 +15,7 @@ projects/
 *.db
 .DS_Store
 Thumbs.db
+
+*.tmp
+*.bak
+.ruff_cache/
