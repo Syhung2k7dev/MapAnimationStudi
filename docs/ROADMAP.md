@@ -11,9 +11,9 @@ The project is organized into 12 major phases. Status reflects code currently pr
 | 5 | Map workspace and road visualization | In progress |
 | 6 | Hybrid road-to-image matching engine | In progress (cached edge preparation added) |
 | 7 | Temporal matching and flicker reduction | In progress (sequence baseline) |
-| 8 | Animation timeline and effects | Planned |
-| 9 | Preview and rendering engine | Planned |
-| 10 | MP4, GIF, and PNG export | Planned |
+| 8 | Animation timeline and effects | In progress (timing model) |
+| 9 | Preview and rendering engine | In progress (FFmpeg encoder) |
+| 10 | MP4, GIF, and PNG export | In progress (MP4 baseline) |
 | 11 | Performance, caching, and recovery | Planned |
 | 12 | Windows packaging and product documentation | Planned |
 
@@ -32,6 +32,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
 - Sequence matching now prepares projected road edges once per run as sparse pixel-index arrays, applies previous-frame edge continuity, detects scene cuts with grayscale histograms, resets temporal state when needed, and saves a sequence manifest.
+- Timeline durations are reconstructed from sampled frame timestamps; desktop MP4 export uses FFmpeg H.264 encoding with configurable output dimensions and FPS.
 - Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
 - Desktop OSM graph download using user-entered WGS84 bounds and selectable network type, persisted in the project.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
@@ -43,7 +44,7 @@ The project is organized into 12 major phases. Status reflects code currently pr
 
 ## Deferred phases
 
-Interactive map navigation, area selection and road styling, further optimized hybrid matching, optical-flow/global temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
+Interactive map navigation, area selection and road styling, further optimized hybrid matching, optical-flow/global temporal optimization, clip editing/effects, preview controls, GIF/PNG export, caching/recovery, and Windows packaging.
 
 ## Development notes
 
