@@ -9,6 +9,8 @@ from typing import Any, Iterable
 import cv2
 import numpy as np
 
+from map_animation_studio.map.viewport import apply_viewport, validate_viewport
+
 
 class RasterizationError(Exception):
     """Raised when a road graph cannot be converted to a raster canvas."""
@@ -23,6 +25,8 @@ class RasterConfig:
     background: int = 0
     road_value: int = 255
     antialias: bool = True
+    viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    rotation_degrees: float = 0.0
 
     def validate(self) -> None:
         if self.width < 32 or self.height < 32:
@@ -33,6 +37,7 @@ class RasterConfig:
             raise ValueError("line_thickness must be positive")
         if not 0 <= self.background <= 255 or not 0 <= self.road_value <= 255:
             raise ValueError("Pixel values must be between 0 and 255")
+        validate_viewport(self.viewport_crop, self.rotation_degrees)
 
 
 def _load_osmnx() -> Any:
@@ -117,6 +122,8 @@ def rasterize_road_graph(
         if drew_edge:
             edge_ids.append("|".join(str(part) for part in edge_id) if isinstance(edge_id, tuple) else str(edge_id))
 
+    canvas = apply_viewport(canvas, config.viewport_crop, config.rotation_degrees)
+
     output_path = output_path.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(output_path), canvas):
@@ -128,6 +135,8 @@ def rasterize_road_graph(
         "crs": str(projected.graph.get("crs", "unknown")),
         "bounds_projected": [min_x, min_y, max_x, max_y],
         "pixels_per_map_unit": scale,
+        "viewport_crop": list(config.viewport_crop),
+        "rotation_degrees": config.rotation_degrees,
         "edge_count": len(edge_ids),
         "edge_ids": edge_ids,
         "raster": output_path.name,
