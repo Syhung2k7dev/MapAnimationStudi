@@ -65,6 +65,7 @@ def match_frame_sequence(
     output_dir: Path,
     config: SequenceMatchingConfig | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> SequenceMatchSummary:
     """Match all *_mask.png files in order and persist per-frame results.
 
@@ -116,6 +117,8 @@ def match_frame_sequence(
     total = len(masks)
 
     for index, mask_path in enumerate(masks, start=1):
+        if cancelled and cancelled():
+            raise InterruptedError("Sequence matching cancelled; completed frame cache is retained for resume.")
         mask = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
         gray_path = mask_path.with_name(mask_path.name.replace("_mask.png", "_gray.png"))
         gray = cv2.imread(str(gray_path), cv2.IMREAD_GRAYSCALE)
