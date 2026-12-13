@@ -1,33 +1,38 @@
 # Map Animation Studio
 
-Windows desktop application for transforming video into animations rendered from real-world road networks.
+Windows desktop application for transforming video into animations drawn from real-world road networks.
 
 ## Current implementation status
 
-The `develop` branch contains an end-to-end first-pass pipeline for video preprocessing, OpenStreetMap road acquisition, hybrid road matching, temporal sequence matching, and MP4 export.
+The develop branch now contains a first usable end-to-end workflow: import video, extract and preprocess frames, obtain an OpenStreetMap road graph, match roads to a frame sequence, preview the result, and export MP4, GIF, or PNG frames.
 
 Implemented:
-- PySide6 desktop shell with project create/open and versioned JSON persistence.
-- Video metadata inspection, sequential frame extraction, and preprocessing into grayscale, masks, contours, and distance maps.
-- Qt worker-thread execution for long-running frame extraction, preprocessing, OSM downloads, sequence matching, and MP4 export.
-- OSMnx road graph download from user-entered WGS84 bounds, GraphML persistence, attribution metadata, graph loading, and static road raster preview.
-- Hybrid edge matching using contour proximity and target grayscale intensity.
-- Sequence matching with cached sparse road pixel indices, previous-frame edge continuity, histogram scene-cut detection/reset, per-frame output images, and a sequence manifest.
-- Timeline duration reconstruction from extracted frame timestamps.
-- MP4/H.264 export through the FFmpeg executable, with configurable output FPS and dimensions.
+- PySide6 desktop application with project create/open, JSON persistence, automatic manifest backup, and backup recovery.
+- Video metadata inspection and sequential frame extraction with source timestamps.
+- Classical OpenCV preprocessing: grayscale, threshold masks, contours, and distance maps.
+- SHA-256/configuration-keyed preprocessing cache to skip unchanged frame work.
+- OSMnx road graph download from user-entered WGS84 bounds, GraphML persistence, and OSM attribution metadata.
+- Interactive map/preview canvas with mouse-wheel zoom and drag panning.
+- Hybrid matching based on contour proximity and foreground occupancy, with cached sparse road-pixel indices.
+- Sequence matching with previous-frame continuity, histogram scene-cut detection, per-frame outputs, and a sequence manifest.
+- Timeline frame slider and play/pause preview.
+- MP4/H.264 export through FFmpeg.
+- GIF export with per-frame timing and PNG sequence export with timing metadata.
+- Qt background workers for long-running extraction, preprocessing, map download, matching, and export.
+- Windows PyInstaller build specification and PowerShell build script.
 
-This is an early functional pipeline, not a finished polished product. Interactive map editing, advanced matching and optical-flow stabilization, clip/effect editing, preview playback controls, GIF/PNG export, robust cancellation/recovery, and Windows packaging remain in the roadmap. The code has been committed to GitHub but has not been verified by running the application on a Windows machine in this session.
+This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Advanced road viewport registration, global temporal optimization/optical-flow stabilization, clip editing and keyframed effects, robust job cancellation/resume, and clean-machine packaging verification remain open work.
 
 ## Technology
 
 - Python 3.11+
 - PySide6
-- OpenCV and NumPy
+- OpenCV, NumPy, Pillow
 - NetworkX
-- OSMnx / GeoPandas / Shapely (optional geospatial dependencies)
+- OSMnx, GeoPandas, Shapely, PyProj
 - FFmpeg executable for MP4 encoding
 
-The core video pipeline uses classical computer vision; no AI model or API key is required.
+The core video-to-road matching pipeline uses classical computer vision; no AI model or API key is required.
 
 ## Run on Windows
 
@@ -36,19 +41,29 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[geo]"
-python main.py
+python -m map_animation_studio
 ```
 
-Install FFmpeg separately and ensure `ffmpeg.exe` is available on PATH before exporting MP4.
+FFmpeg must be installed separately and available on PATH for MP4 export. GIF and PNG export do not require FFmpeg.
+
+## Build a Windows application folder
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\build_windows.ps1
+```
+
+The PyInstaller one-folder output is written to dist/MapAnimationStudio. See [Windows build notes](docs/WINDOWS_BUILD.md).
 
 ## Main workflow
 
 1. Create or open a project.
 2. Import a source video.
 3. Extract frames and preprocess them.
-4. Download a road graph by entering `north,south,east,west` WGS84 bounds, or load an existing GraphML file.
-5. Run **Match frame sequence**.
-6. Choose **Export MP4**.
+4. Download a road graph using north,south,east,west WGS84 bounds, or load a GraphML file.
+5. Build a road preview and run Match frame sequence.
+6. Review the sequence with the timeline slider and play/pause controls.
+7. Export MP4, GIF, or a PNG sequence.
 
 ## Project documentation
 
@@ -57,15 +72,17 @@ Install FFmpeg separately and ensure `ffmpeg.exe` is available on PATH before ex
 - [Development roadmap](docs/ROADMAP.md)
 - [Video pipeline](docs/VIDEO_PIPELINE.md)
 - [OSM graph pipeline](docs/OSM_PIPELINE.md)
-- [Map workspace and rasterization](docs/MAP_WORKSPACE.md)
+- [Map workspace](docs/MAP_WORKSPACE.md)
 - [Hybrid matching](docs/MATCHING.md)
 - [Temporal sequence matching](docs/TEMPORAL_MATCHING.md)
 - [Timeline and MP4 export](docs/EXPORT.md)
+- [GIF and PNG export](docs/IMAGE_EXPORT.md)
+- [Windows packaging](docs/WINDOWS_BUILD.md)
 - [Background jobs](docs/WORKERS.md)
-- [Licensing and attribution notes](docs/LICENSES.md)
+- [Licensing and attribution](docs/LICENSES.md)
 
 ## Data attribution
 
-When using OpenStreetMap data, comply with ODbL and provide attribution, including © OpenStreetMap contributors. Respect the usage policies of data and tile providers.
+When using OpenStreetMap data, comply with ODbL and provide attribution, including © OpenStreetMap contributors. Respect data and tile-provider usage policies.
 
-The application source license will be finalized before public distribution.
+The application source license must be finalized before public distribution.
