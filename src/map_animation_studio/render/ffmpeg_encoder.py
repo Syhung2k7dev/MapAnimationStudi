@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from map_animation_studio.animation.effects import EffectSettings
 from map_animation_studio.animation.timeline import TimelineSettings, frame_durations
 
 
@@ -41,6 +42,7 @@ def encode_sequence(
     output_path: Path,
     settings: TimelineSettings | None = None,
     ffmpeg_path: str | None = None,
+    effects: EffectSettings | None = None,
 ) -> dict[str, Any]:
     """Encode ordered sequence images to MP4 using FFmpeg's concat demuxer."""
     settings = settings or TimelineSettings()
@@ -74,6 +76,9 @@ def encode_sequence(
 
     fallback_fps = float(manifest.get("input_fps", 5.0))
     durations = frame_durations(timestamps, fallback_fps)
+    effects = effects or EffectSettings()
+    effects.validate()
+    output_duration = sum(durations)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = _find_ffmpeg(ffmpeg_path)
     concat_path = output_path.with_suffix(".ffconcat")
@@ -86,12 +91,26 @@ def encode_sequence(
         lines.append(f"file {_concat_quote(frame_paths[-1])}")
         concat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-        video_filter = (
-            f"fps={settings.output_fps},"
-            f"scale={settings.width}:{settings.height}:force_original_aspect_ratio=decrease,"
-            f"pad={settings.width}:{settings.height}:(ow-iw)/2:(oh-ih)/2:color={settings.background},"
-            "format=yuv420p"
-        )
+        filters = [
+            f"eq=brightness={effects.brightness - 1.0:.4f}:"
+            f"contrast={effects.contrast:.4f}:gamma={effects.gamma:.4f}"
+        ]
+        if effects.invert:
+            filters.append("negate")
+        if effects.fade_in_seconds > 0:
+            filters.append(f"fade=t=in:st=0:d={effects.fade_in_seconds:.4f}")
+        if effects.fade_out_seconds > 0:
+            fade_start = max(0.0, output_duration - effects.fade_out_seconds)
+            filters.append(
+                f"fade=t=out:st={fade_start:.4f}:d={effects.fade_out_seconds:.4f}"
+            )
+        filters.extend([
+            f"fps={settings.output_fps}",
+            f"scale={settings.width}:{settings.height}:force_original_aspect_ratio=decrease",
+            f"pad={settings.width}:{settings.height}:(ow-iw)/2:(oh-ih)/2:color={settings.background}",
+            "format=yuv420p",
+        ])
+        video_filter = ",".join(filters)
         command = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-f", "concat", "-safe", "0", "-i", str(concat_path),
