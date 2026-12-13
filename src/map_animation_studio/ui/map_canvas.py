@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPixmap
-from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene, QGraphicsTextItem, QGraphicsView
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPixmap
+from PySide6.QtWidgets import QFrame, QGraphicsPixmapItem, QGraphicsScene, QGraphicsTextItem, QGraphicsView
 
 
 class MapCanvas(QGraphicsView):
@@ -15,11 +15,12 @@ class MapCanvas(QGraphicsView):
         self.setScene(self._scene)
         self._pixmap_item: QGraphicsPixmapItem | None = None
         self.setBackgroundBrush(QBrush(QColor("#151a22")))
-        self.setFrameShape(QGraphicsView.Shape.NoFrame)
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.setRenderHint(self.renderHints())
+        self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self.setMinimumSize(640, 360)
 
     def setPixmap(self, pixmap: QPixmap) -> None:
