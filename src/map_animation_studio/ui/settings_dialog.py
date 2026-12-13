@@ -55,6 +55,12 @@ class ProjectSettingsDialog(QDialog):
         self.scene_cut = self._double(matching.get("scene_cut_threshold", 0.32), 0, 1, 2)
         self.reset_scene = QCheckBox("Reset temporal continuity at scene cuts")
         self.reset_scene.setChecked(bool(matching.get("reset_on_scene_cut", True)))
+        viewport = matching.get("viewport_crop", (0.0, 0.0, 1.0, 1.0))
+        self.crop_left = self._double(viewport[0], 0, 0.99, 3)
+        self.crop_top = self._double(viewport[1], 0, 0.99, 3)
+        self.crop_right = self._double(viewport[2], 0.01, 1, 3)
+        self.crop_bottom = self._double(viewport[3], 0.01, 1, 3)
+        self.rotation = self._double(matching.get("rotation_degrees", 0.0), -180, 180, 1)
         form.addRow("Road drawing weight", self.drawing_weight)
         form.addRow("Foreground density weight", self.density_weight)
         form.addRow("Contour tolerance (px)", self.contour_tolerance)
@@ -63,6 +69,11 @@ class ProjectSettingsDialog(QDialog):
         form.addRow("Temporal continuity", self.temporal)
         form.addRow("Scene-cut threshold", self.scene_cut)
         form.addRow("", self.reset_scene)
+        form.addRow("Viewport crop left (0–1)", self.crop_left)
+        form.addRow("Viewport crop top (0–1)", self.crop_top)
+        form.addRow("Viewport crop right (0–1)", self.crop_right)
+        form.addRow("Viewport crop bottom (0–1)", self.crop_bottom)
+        form.addRow("Viewport rotation (degrees)", self.rotation)
 
         animation = settings.get("animation", {})
         self.output_fps = self._spin(animation.get("output_fps", 15), 1, 120)
@@ -146,6 +157,9 @@ class ProjectSettingsDialog(QDialog):
                 "temporal_coherence": self.temporal.value(),
                 "scene_cut_threshold": self.scene_cut.value(),
                 "reset_on_scene_cut": self.reset_scene.isChecked(),
+                "viewport_crop": [self.crop_left.value(), self.crop_top.value(),
+                                  self.crop_right.value(), self.crop_bottom.value()],
+                "rotation_degrees": self.rotation.value(),
             },
             "animation": {"output_fps": self.output_fps.value()},
             "effects": {
