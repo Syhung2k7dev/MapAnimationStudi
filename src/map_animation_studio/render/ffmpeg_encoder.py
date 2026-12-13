@@ -44,6 +44,7 @@ def encode_sequence(
     ffmpeg_path: str | None = None,
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Encode ordered sequence images to MP4 using FFmpeg's concat demuxer."""
     settings = settings or TimelineSettings()
@@ -132,6 +133,14 @@ def encode_sequence(
         )
         if process.stdout is not None:
             for line in process.stdout:
+                if cancelled and cancelled():
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    raise InterruptedError("MP4 export cancelled; partial output was discarded.")
                 if progress and line.startswith("out_time_ms="):
                     try:
                         elapsed_ms = int(line.partition("=")[2].strip())
@@ -146,6 +155,12 @@ def encode_sequence(
         if progress:
             total_ms = max(1, round(output_duration * 1000))
             progress(total_ms, total_ms)
+    except InterruptedError:
+        try:
+            output_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     except OSError as exc:
         raise ExportError(f"Could not run or prepare FFmpeg export: {exc}") from exc
     finally:
