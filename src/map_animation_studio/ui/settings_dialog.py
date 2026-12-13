@@ -68,6 +68,21 @@ class ProjectSettingsDialog(QDialog):
         self.output_fps = self._spin(animation.get("output_fps", 15), 1, 120)
         form.addRow("Output FPS", self.output_fps)
 
+        effects = settings.get("effects", {})
+        self.brightness = self._double(effects.get("brightness", 1.0), 0, 2, 2)
+        self.contrast = self._double(effects.get("contrast", 1.0), 0, 2, 2)
+        self.gamma = self._double(effects.get("gamma", 1.0), 0.1, 3, 2)
+        self.invert_effect = QCheckBox("Invert final road image")
+        self.invert_effect.setChecked(bool(effects.get("invert", False)))
+        self.fade_in = self._double(effects.get("fade_in_seconds", 0.0), 0, 30, 1)
+        self.fade_out = self._double(effects.get("fade_out_seconds", 0.0), 0, 30, 1)
+        form.addRow("Brightness", self.brightness)
+        form.addRow("Contrast", self.contrast)
+        form.addRow("Gamma", self.gamma)
+        form.addRow("", self.invert_effect)
+        form.addRow("Fade in (seconds)", self.fade_in)
+        form.addRow("Fade out (seconds)", self.fade_out)
+
         export = settings.get("export", {})
         self.output_width = self._spin(export.get("width", 1920), 320, 7680)
         self.output_height = self._spin(export.get("height", 1080), 240, 4320)
@@ -133,6 +148,14 @@ class ProjectSettingsDialog(QDialog):
                 "reset_on_scene_cut": self.reset_scene.isChecked(),
             },
             "animation": {"output_fps": self.output_fps.value()},
+            "effects": {
+                "brightness": self.brightness.value(),
+                "contrast": self.contrast.value(),
+                "gamma": self.gamma.value(),
+                "invert": self.invert_effect.isChecked(),
+                "fade_in_seconds": self.fade_in.value(),
+                "fade_out_seconds": self.fade_out.value(),
+            },
             "export": {
                 "width": self.output_width.value(),
                 "height": self.output_height.value(),
