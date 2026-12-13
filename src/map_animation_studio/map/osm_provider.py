@@ -63,6 +63,8 @@ def download_road_graph(
     bounds.validate()
     config.validate()
     ox = _load_osmnx()
+    # OSMnx exposes its request timeout through a package-level setting.
+    ox.settings.requests_timeout = config.timeout_seconds
     try:
         # OSMnx 2.x accepts one bbox tuple; 1.x used four positional bounds.
         parameters = inspect.signature(ox.graph_from_bbox).parameters
