@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image
 
+from map_animation_studio.animation.effects import EffectSettings, apply_image_effects
 from map_animation_studio.animation.timeline import frame_durations
 
 
@@ -59,6 +60,7 @@ def export_gif(
     width: int | None = None,
     height: int | None = None,
     loop: int = 0,
+    effects: EffectSettings | None = None,
 ) -> dict[str, Any]:
     """Write an optimized looping GIF using extracted source-frame durations."""
     _, paths, durations = _read_sequence(sequence_manifest)
@@ -70,10 +72,14 @@ def export_gif(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     frames: list[Image.Image] = []
     try:
-        for path in paths:
+        elapsed = 0.0
+        total_duration = sum(durations)
+        for path, duration in zip(paths, durations):
             with Image.open(path) as source:
                 frame = _fit_image(source.convert("RGBA"), width, height)
+                frame = apply_image_effects(frame, elapsed, total_duration, effects)
                 frames.append(frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=256))
+            elapsed += duration
         durations_ms = [max(20, round(value * 1000)) for value in durations]
         frames[0].save(
             output_path, save_all=True, append_images=frames[1:],
@@ -97,6 +103,7 @@ def export_png_sequence(
     output_dir: Path,
     width: int | None = None,
     height: int | None = None,
+    effects: EffectSettings | None = None,
 ) -> dict[str, Any]:
     """Copy matched frames into a numbered PNG sequence with timing metadata."""
     manifest, paths, durations = _read_sequence(sequence_manifest)
@@ -106,12 +113,16 @@ def export_png_sequence(
     output_dir.mkdir(parents=True, exist_ok=True)
     records = []
     source_records = manifest.get("frames", [])
+    elapsed = 0.0
+    total_duration = sum(durations)
     for index, (source_path, duration) in enumerate(zip(paths, durations)):
         destination = output_dir / f"frame_{index:06d}.png"
         try:
             with Image.open(source_path) as source:
                 image = _fit_image(source.convert("RGBA"), width, height)
+                image = apply_image_effects(image, elapsed, total_duration, effects)
                 image.save(destination, format="PNG", optimize=True)
+            elapsed += duration
         except (OSError, ValueError) as exc:
             raise ImageExportError(f"Could not write PNG frame {destination}: {exc}") from exc
         records.append({
