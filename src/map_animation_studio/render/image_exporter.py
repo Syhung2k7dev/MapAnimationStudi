@@ -152,7 +152,7 @@ def export_png_sequence(
             "index": index,
             "file": destination.name,
             "duration_seconds": duration,
-            "source_timestamp_seconds": source_records[index].get("timestamp_seconds"),
+            "source_timestamp_seconds": source_records[start_frame + index].get("timestamp_seconds"),
         })
     output_manifest = {
         "format": "png-sequence",
