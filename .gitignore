@@ -19,3 +19,6 @@ Thumbs.db
 *.tmp
 *.bak
 .ruff_cache/
+
+*.egg-info/
+src/*.egg-info/

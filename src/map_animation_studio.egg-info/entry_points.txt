@@ -1,2 +1,0 @@
-[gui_scripts]
-map-animation-studio = map_animation_studio.app.bootstrap:main
