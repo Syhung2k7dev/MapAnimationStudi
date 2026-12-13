@@ -117,6 +117,8 @@ class MainWindow(QMainWindow):
             ("New project", self.new_project),
             ("Open project", self.open_project),
             ("Import video", self.import_video),
+            ("Extract frames", self.extract_video_frames),
+            ("Preprocess frames", self.preprocess_video_frames),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
