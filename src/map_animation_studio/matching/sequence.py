@@ -171,18 +171,6 @@ def match_frame_sequence(
         if scene_cut and config.reset_on_scene_cut:
             previous_ids.clear()
 
-        motion_prior = None
-        if (
-            previous_gray is not None
-            and previous_output_path is not None
-            and previous_output_path.is_file()
-            and not (scene_cut and config.reset_on_scene_cut)
-            and config.matching.optical_flow_weight > 0
-        ):
-            motion_prior = _optical_flow_prior(
-                previous_gray, gray, previous_output_path
-            )
-
         output_path = output_dir / f"{mask_path.stem.replace('_mask', '')}_roads.png"
         metadata_path = output_path.with_suffix(".json")
         cache_digest = hashlib.sha256()
@@ -205,6 +193,17 @@ def match_frame_sequence(
             except (OSError, json.JSONDecodeError):
                 metadata = None
         if metadata is None:
+            motion_prior = None
+            if (
+                previous_gray is not None
+                and previous_output_path is not None
+                and previous_output_path.is_file()
+                and not (scene_cut and config.reset_on_scene_cut)
+                and config.matching.optical_flow_weight > 0
+            ):
+                motion_prior = _optical_flow_prior(
+                    previous_gray, gray, previous_output_path
+                )
             result = match_road_graph_to_mask(
                 graph,
                 mask,
