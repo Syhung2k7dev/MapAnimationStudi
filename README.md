@@ -53,6 +53,7 @@ See [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) for extraction and preproce
 - [OSM graph pipeline](docs/OSM_PIPELINE.md)
 - [Map workspace and rasterization](docs/MAP_WORKSPACE.md)
 - [Hybrid matching](docs/MATCHING.md)
+- [Temporal sequence matching](docs/TEMPORAL_MATCHING.md)
 - [Background jobs](docs/WORKERS.md)
 - [Licensing and attribution notes](docs/LICENSES.md)
 
