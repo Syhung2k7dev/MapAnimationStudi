@@ -1,11 +1,13 @@
 """Classical computer-vision preprocessing for road-animation matching."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from map_animation_studio.core.cache import cache_key, read_cache_metadata, write_cache_metadata
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,12 @@ def process_frame_file(
         "contours": output_dir / f"{stem}_contours.png",
         "distance": output_dir / f"{stem}_distance.png",
     }
+    active_config = config or PreprocessingConfig()
+    cache_path = output_dir / f"{stem}.cache.json"
+    key = cache_key(source=source, settings=asdict(active_config))
+    cached = read_cache_metadata(cache_path)
+    if cached and cached.get("cache_key") == key and all(path.is_file() for path in paths.values()):
+        return {name: str(path) for name, path in paths.items()}
     distance_image = np.clip(result.distance * 255.0, 0, 255).astype(np.uint8)
     arrays = {
         "grayscale": result.grayscale,
@@ -115,7 +123,13 @@ def process_frame_file(
         "contours": result.contours,
         "distance": distance_image,
     }
-    for key, path in paths.items():
-        if not cv2.imwrite(str(path), arrays[key]):
+    for name, path in paths.items():
+        if not cv2.imwrite(str(path), arrays[name]):
             raise OSError(f"Could not write processed image: {path}")
-    return {key: str(path) for key, path in paths.items()}
+    write_cache_metadata(cache_path, {
+        "cache_key": key,
+        "source": source.name,
+        "settings": asdict(active_config),
+        "outputs": {name: path.name for name, path in paths.items()},
+    })
+    return {name: str(path) for name, path in paths.items()}
