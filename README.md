@@ -10,6 +10,7 @@ The initial desktop foundation and the first reusable video-processing layer are
 - Video metadata inspection with OpenCV.
 - Configurable sequential frame extraction with FPS sampling, aspect-ratio-preserving resize, progress/cancellation callbacks, and extraction metadata.
 - Classical image preprocessing: grayscale, Otsu/fixed/adaptive foreground masks, contours, and normalized distance transforms.
+- Optional OSMnx road-graph acquisition from validated WGS84 bounds, GraphML persistence, and download provenance metadata.
 - Hybrid rendering direction: road drawing + road density.
 
 OSM graph acquisition, map workspace, road-to-image matching, animation, preview, and final export are not implemented yet. See [the roadmap](docs/ROADMAP.md) for phase status.
