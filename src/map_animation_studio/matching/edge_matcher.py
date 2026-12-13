@@ -40,9 +40,7 @@ class MatchingConfig:
 @dataclass
 class PreparedRoadEdge:
     edge_id: str
-    mask: np.ndarray
-    xs: np.ndarray
-    ys: np.ndarray
+    pixel_indices: np.ndarray
 
 
 @dataclass
@@ -129,7 +127,8 @@ def prepare_road_edges(
             )
         ys, xs = np.nonzero(edge_canvas)
         if len(xs):
-            prepared.append(PreparedRoadEdge(_edge_key(edge_id), edge_canvas, xs, ys))
+            pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
+            prepared.append(PreparedRoadEdge(_edge_key(edge_id), pixel_indices))
     if not prepared:
         raise MatchingError("Road graph has no rasterizable edges")
     return prepared
@@ -155,7 +154,11 @@ def match_road_graph_to_mask(
         raise MatchingError("target_gray must have the same dimensions as target_mask")
     if prepared_edges is None:
         prepared_edges = prepare_road_edges(graph, (height, width), config.line_thickness)
-    elif any(edge.mask.shape != target_mask.shape for edge in prepared_edges):
+    elif any(
+        edge.pixel_indices.size
+        and int(edge.pixel_indices.max()) >= height * width
+        for edge in prepared_edges
+    ):
         raise MatchingError("Prepared road edges do not match target image dimensions")
 
     mask = np.where(target_mask > 0, 255, 0).astype(np.uint8)
@@ -165,21 +168,21 @@ def match_road_graph_to_mask(
         cv2.drawContours(contour_map, contours, -1, 255, 1)
     distance_to_contour = cv2.distanceTransform(
         cv2.bitwise_not(contour_map), cv2.DIST_L2, 3
-    )
+    ).reshape(-1)
     gray = (
         mask
         if target_gray is None
         else np.clip(target_gray, 0, 255).astype(np.uint8)
-    )
+    ).reshape(-1)
 
     candidates: list[dict[str, Any]] = []
     weight_sum = config.road_drawing_weight + config.road_density_weight
     for edge in prepared_edges:
-        ys, xs = edge.ys, edge.xs
+        pixels = edge.pixel_indices
         proximity = float(
-            np.exp(-distance_to_contour[ys, xs] / config.contour_tolerance_px).mean()
+            np.exp(-distance_to_contour[pixels] / config.contour_tolerance_px).mean()
         )
-        density = float(gray[ys, xs].mean() / 255.0)
+        density = float(gray[pixels].mean() / 255.0)
         score = (
             config.road_drawing_weight * proximity
             + config.road_density_weight * density
@@ -191,21 +194,21 @@ def match_road_graph_to_mask(
             "score": float(score),
             "drawing": proximity,
             "density": density,
-            "mask": edge.mask,
+            "pixels": edge.pixel_indices,
         })
 
     candidates.sort(key=lambda item: (-item["score"], item["id"]))
     selected: list[dict[str, Any]] = []
-    output = np.zeros_like(mask)
+    output = np.zeros(height * width, dtype=np.uint8)
     for candidate in candidates:
         if len(selected) >= config.max_edges or candidate["score"] < config.min_score:
             break
-        edge_mask = candidate["mask"]
-        new_pixels = cv2.countNonZero(cv2.bitwise_and(edge_mask, cv2.bitwise_not(output)))
-        total_pixels = max(1, cv2.countNonZero(edge_mask))
+        pixels = candidate["pixels"]
+        new_pixels = int(np.count_nonzero(output[pixels] == 0))
+        total_pixels = max(1, len(pixels))
         if new_pixels / total_pixels < 0.08:
             continue
-        output = cv2.bitwise_or(output, edge_mask)
+        output[pixels] = 255
         selected.append(candidate)
 
     selected_ids = [item["id"] for item in selected]
@@ -226,7 +229,7 @@ def match_road_graph_to_mask(
         "selected_edges": len(selected),
         "config": asdict(config),
     }
-    return MatchResult(output, selected_ids, score_rows, metadata)
+    return MatchResult(output.reshape((height, width)), selected_ids, score_rows, metadata)
 
 
 def save_match_result(result: MatchResult, output_path: Path) -> dict[str, Any]:
