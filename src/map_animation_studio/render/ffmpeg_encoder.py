@@ -1,0 +1,126 @@
+"""MP4 encoding for a completed road-animation sequence."""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from map_animation_studio.animation.timeline import TimelineSettings, frame_durations
+
+
+class ExportError(Exception):
+    """Raised when an animation cannot be encoded."""
+
+
+def _concat_quote(path: Path) -> str:
+    value = str(path.resolve()).replace("\\", "/")
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def _find_ffmpeg(explicit_path: str | None = None) -> str:
+    if explicit_path:
+        resolved = shutil.which(explicit_path)
+        if resolved:
+            return resolved
+        candidate = Path(explicit_path).expanduser()
+        if candidate.is_file():
+            return str(candidate.resolve())
+        raise ExportError(f"FFmpeg executable was not found: {explicit_path}")
+    resolved = shutil.which("ffmpeg")
+    if not resolved:
+        raise ExportError(
+            "FFmpeg was not found on PATH. Install FFmpeg and restart the application."
+        )
+    return resolved
+
+
+def encode_sequence(
+    sequence_manifest: Path,
+    output_path: Path,
+    settings: TimelineSettings | None = None,
+    ffmpeg_path: str | None = None,
+) -> dict[str, Any]:
+    """Encode ordered sequence images to MP4 using FFmpeg's concat demuxer."""
+    settings = settings or TimelineSettings()
+    settings.validate()
+    sequence_manifest = sequence_manifest.expanduser().resolve()
+    output_path = output_path.expanduser().resolve()
+    if output_path.suffix.lower() != ".mp4":
+        raise ExportError("The current exporter supports MP4 output only")
+    if not sequence_manifest.is_file():
+        raise ExportError(f"Sequence manifest does not exist: {sequence_manifest}")
+    try:
+        manifest = json.loads(sequence_manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ExportError(f"Could not read sequence manifest: {exc}") from exc
+
+    records = manifest.get("frames", [])
+    if not records:
+        raise ExportError("The sequence manifest contains no matched frames")
+    frame_paths: list[Path] = []
+    timestamps: list[float | None] = []
+    for record in records:
+        name = record.get("output_image")
+        if not name:
+            raise ExportError("A sequence record is missing output_image")
+        image_path = sequence_manifest.parent / name
+        if not image_path.is_file():
+            raise ExportError(f"Matched frame is missing: {image_path}")
+        frame_paths.append(image_path)
+        timestamp = record.get("timestamp_seconds")
+        timestamps.append(None if timestamp is None else float(timestamp))
+
+    fallback_fps = float(manifest.get("input_fps", 5.0))
+    durations = frame_durations(timestamps, fallback_fps)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg = _find_ffmpeg(ffmpeg_path)
+    concat_path = output_path.with_suffix(".ffconcat")
+    try:
+        lines = ["ffconcat version 1.0"]
+        for image_path, duration in zip(frame_paths, durations):
+            lines.append(f"file {_concat_quote(image_path)}")
+            lines.append(f"duration {duration:.9f}")
+        # concat demuxer needs the final image repeated for its final duration.
+        lines.append(f"file {_concat_quote(frame_paths[-1])}")
+        concat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        video_filter = (
+            f"fps={settings.output_fps},"
+            f"scale={settings.width}:{settings.height}:force_original_aspect_ratio=decrease,"
+            f"pad={settings.width}:{settings.height}:(ow-iw)/2:(oh-ih)/2:color={settings.background},"
+            "format=yuv420p"
+        )
+        command = [
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(concat_path),
+            "-vf", video_filter,
+            "-c:v", settings.codec, "-preset", settings.preset,
+            "-crf", str(settings.quality), "-r", str(settings.output_fps),
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
+            str(output_path),
+        ]
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        if completed.returncode != 0:
+            details = (completed.stderr or completed.stdout or "Unknown FFmpeg error").strip()
+            raise ExportError(f"FFmpeg failed: {details[-3500:]}")
+    except OSError as exc:
+        raise ExportError(f"Could not run or prepare FFmpeg export: {exc}") from exc
+    finally:
+        try:
+            concat_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    if not output_path.is_file() or output_path.stat().st_size == 0:
+        raise ExportError("FFmpeg completed without producing a valid MP4 file")
+    return {
+        "output_path": str(output_path),
+        "frame_count": len(frame_paths),
+        "duration_seconds": sum(durations),
+        "output_fps": settings.output_fps,
+        "width": settings.width,
+        "height": settings.height,
+        "size_bytes": output_path.stat().st_size,
+    }
