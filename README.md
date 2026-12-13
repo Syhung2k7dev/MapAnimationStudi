@@ -75,6 +75,7 @@ The PyInstaller one-folder output is written to dist/MapAnimationStudio. See [Wi
 - [Architecture](docs/ARCHITECTURE.md)
 - [Algorithms](docs/ALGORITHMS.md)
 - [Development roadmap](docs/ROADMAP.md)
+- [Implementation progress log](docs/IMPLEMENTATION_PROGRESS.md)
 - [Video pipeline](docs/VIDEO_PIPELINE.md)
 - [OSM graph pipeline](docs/OSM_PIPELINE.md)
 - [Map workspace](docs/MAP_WORKSPACE.md)
