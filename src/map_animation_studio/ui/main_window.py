@@ -31,6 +31,7 @@ from map_animation_studio.render.image_exporter import (
     export_gif, export_png_sequence,
 )
 from map_animation_studio.core.config import ensure_app_dirs
+from map_animation_studio.core.recent_projects import add_recent_project, load_recent_projects
 from map_animation_studio.map.osm_provider import (
     GeographicBounds,
     MapDataError,
@@ -191,6 +192,49 @@ class MainWindow(QMainWindow):
             action = QAction(title, self)
             action.triggered.connect(callback)
             file_menu.addAction(action)
+        self.recent_projects_menu = file_menu.addMenu("Recent projects")
+        self._refresh_recent_projects_menu()
+
+    def _refresh_recent_projects_menu(self) -> None:
+        self.recent_projects_menu.clear()
+        projects = load_recent_projects()
+        if not projects:
+            action = QAction("No recent projects", self)
+            action.setEnabled(False)
+            self.recent_projects_menu.addAction(action)
+            return
+        for folder in projects:
+            action = QAction(f"{folder.name} — {folder}", self)
+            action.triggered.connect(
+                lambda checked=False, value=str(folder): self._open_recent_project(Path(value))
+            )
+            self.recent_projects_menu.addAction(action)
+
+    def _open_recent_project(self, folder: Path) -> None:
+        try:
+            self.project_data = load_project(folder)
+            recovered = bool(self.project_data.pop("_recovered_from_backup", False))
+            self.project_folder = folder.resolve()
+            self.road_graph = None
+            self._clear_preview()
+            graph_file = self.project_data.get("map", {}).get("graph_file")
+            if graph_file:
+                candidate = Path(graph_file)
+                if not candidate.is_absolute():
+                    candidate = self.project_folder / candidate
+                if candidate.is_file():
+                    self.road_graph = load_road_graph(candidate)
+            add_recent_project(self.project_folder)
+            self._refresh_project()
+            self._refresh_recent_projects_menu()
+            if recovered:
+                QMessageBox.warning(
+                    self, "Project recovered",
+                    "The main project manifest was unreadable. The last valid backup was restored.",
+                )
+            self.statusBar().showMessage("Recent project opened")
+        except (ProjectError, MapDataError) as exc:
+            QMessageBox.critical(self, "Could not open recent project", str(exc))
 
     def new_project(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose project folder")
@@ -199,6 +243,8 @@ class MainWindow(QMainWindow):
         try:
             self.project_data = create_project(Path(folder), Path(folder).name)
             self.project_folder = Path(folder)
+            add_recent_project(self.project_folder)
+            self._refresh_recent_projects_menu()
             self.road_graph = None
             self._clear_preview()
             self._refresh_project()
