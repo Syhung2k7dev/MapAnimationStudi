@@ -27,7 +27,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Per-frame sequence cache keyed by source masks, graph raster fingerprint, matching settings, scene-cut state, and previous selected edge IDs.
 - Imported/relinked source video is copied into the project and stored as a relative path.
 - OSMnx road graph download using validated WGS84 bounds, GraphML persistence, and OSM attribution metadata.
-- Static road graph rasterization and an interactive zoom/pan canvas for map and frame previews.
+- Static road graph rasterization, interactive zoom/pan canvas, and shared normalized viewport crop/rotation for rasterization and matching.
 - Hybrid matching using contour proximity and foreground occupancy; sparse road-pixel arrays are reused across a sequence.
 - Sequence matching with prior-frame edge continuity, histogram scene-cut detection/reset, per-frame metadata, and sequence manifest.
 - Timeline timing reconstructed from source timestamps, plus a frame slider and play/pause preview.
@@ -53,7 +53,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 
 ### Matching and temporal quality
 - Improve objective scoring with multi-scale shape, skeleton, density and connectivity terms.
-- Add viewport registration/cropping so map geometry and target image share a stable coordinate transform.
+- Add geographic control-point registration so map geometry and target image share an explicit WGS84 coordinate transform.
 - Optical-flow-assisted temporal consistency and global sequence optimization.
 - Tune against real sample footage and visually inspect outputs.
 
