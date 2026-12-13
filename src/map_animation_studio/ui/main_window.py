@@ -36,6 +36,10 @@ from map_animation_studio.matching.edge_matcher import (
     match_road_graph_to_mask,
     save_match_result,
 )
+from map_animation_studio.matching.sequence import (
+    SequenceMatchingConfig,
+    match_frame_sequence,
+)
 from map_animation_studio.project.manager import (
     ProjectError,
     create_project,
@@ -88,6 +92,7 @@ class MainWindow(QMainWindow):
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
+            ("Match frame sequence", self.match_frame_sequence),
         )
         for title, callback in action_items:
             button = QPushButton(title)
@@ -455,6 +460,52 @@ class MainWindow(QMainWindow):
         except (MatchingError, OSError, ValueError) as exc:
             logger.exception("Road-to-mask matching failed")
             QMessageBox.critical(self, "Matching error", str(exc))
+
+
+    def match_frame_sequence(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        if self.road_graph is None:
+            QMessageBox.information(self, "Load a road graph", "Load a GraphML road graph first.")
+            return
+        processed_dir = self.project_folder / "frames" / "processed"
+        if not processed_dir.is_dir() or not list(processed_dir.glob("*_mask.png")):
+            QMessageBox.information(
+                self, "Preprocess frames first",
+                "Extract and preprocess the video before sequence matching.",
+            )
+            return
+        matching_settings = self.project_data.get("matching", {})
+        matching_config = MatchingConfig(
+            road_drawing_weight=float(matching_settings.get("road_drawing_weight", 0.5)),
+            road_density_weight=float(matching_settings.get("road_density_weight", 0.5)),
+            temporal_coherence=float(matching_settings.get("temporal_coherence", 0.7)),
+        )
+        sequence_config = SequenceMatchingConfig(
+            matching=matching_config,
+            scene_cut_threshold=float(matching_settings.get("scene_cut_threshold", 0.32)),
+            reset_on_scene_cut=bool(matching_settings.get("reset_on_scene_cut", True)),
+        )
+        output_dir = self.project_folder / "matching" / "sequence"
+
+        def operation(progress):
+            return match_frame_sequence(
+                self.road_graph, processed_dir, output_dir,
+                sequence_config, progress=progress,
+            )
+
+        def completed(summary):
+            self.statusBar().showMessage(
+                f"Sequence matching complete · {summary.frame_count:,} frames"
+            )
+            QMessageBox.information(
+                self, "Sequence matching complete",
+                f"Matched {summary.frame_count:,} frames.\n"
+                f"Results: {summary.output_dir}\nManifest: {summary.manifest_path}",
+            )
+
+        self._start_background_job("Matching video frame sequence…", operation, completed)
 
     def _refresh_project(self) -> None:
         if self.project_folder and self.project_data:
