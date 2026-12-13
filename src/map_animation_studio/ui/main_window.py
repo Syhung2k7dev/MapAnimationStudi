@@ -697,6 +697,7 @@ class MainWindow(QMainWindow):
             rotation_degrees=float(matching_settings.get("rotation_degrees", 0.0)),
             multi_scale_weight=float(matching_settings.get("multi_scale_weight", 0.15)),
             skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
+            optical_flow_weight=float(matching_settings.get("optical_flow_weight", 0.10)),
         )
 
         def operation(progress):
