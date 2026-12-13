@@ -20,6 +20,7 @@ Implemented:
 - GIF export with per-frame timing and PNG sequence export with timing metadata.
 - Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
 - Project settings dialog for sampling, preprocessing, matching, temporal behavior, and output dimensions/quality.
+- Read-only project integrity report for source, graph, extracted frames, processed masks, and matched sequence outputs.
 - Imported/relinked source videos are copied into the project and referenced by relative path.
 - Windows PyInstaller build specification and PowerShell build script.
 
@@ -80,6 +81,7 @@ The PyInstaller one-folder output is written to dist/MapAnimationStudio. See [Wi
 - [Timeline and MP4 export](docs/EXPORT.md)
 - [GIF and PNG export](docs/IMAGE_EXPORT.md)
 - [Cache and project recovery](docs/CACHE_RECOVERY.md)
+- [Project integrity report](docs/PROJECT_VALIDATION.md)
 - [Windows packaging](docs/WINDOWS_BUILD.md)
 - [Background jobs](docs/WORKERS.md)
 - [Licensing and attribution](docs/LICENSES.md)
