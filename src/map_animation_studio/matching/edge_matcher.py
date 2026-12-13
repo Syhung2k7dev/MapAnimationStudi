@@ -29,6 +29,7 @@ class MatchingConfig:
     rotation_degrees: float = 0.0
     multi_scale_weight: float = 0.15
     skeleton_weight: float = 0.10
+    optical_flow_weight: float = 0.10
 
     def validate(self) -> None:
         if self.road_drawing_weight < 0 or self.road_density_weight < 0:
@@ -42,8 +43,8 @@ class MatchingConfig:
         if not 0 <= self.min_score <= 1 or not 0 <= self.temporal_coherence <= 1:
             raise ValueError("min_score and temporal_coherence must be between 0 and 1")
         validate_viewport(self.viewport_crop, self.rotation_degrees)
-        if self.multi_scale_weight < 0 or self.skeleton_weight < 0:
-            raise ValueError("Shape matching weights cannot be negative")
+        if self.multi_scale_weight < 0 or self.skeleton_weight < 0 or self.optical_flow_weight < 0:
+            raise ValueError("Shape and optical-flow weights cannot be negative")
 
 
 @dataclass
@@ -153,6 +154,7 @@ def match_road_graph_to_mask(
     target_gray: np.ndarray | None = None,
     config: MatchingConfig | None = None,
     previous_edge_ids: set[str] | None = None,
+    previous_motion_mask: np.ndarray | None = None,
     prepared_edges: list[PreparedRoadEdge] | None = None,
 ) -> MatchResult:
     """Select road edges that best reproduce a target foreground mask."""
@@ -173,6 +175,8 @@ def match_road_graph_to_mask(
     elif any(edge.image_shape != (height, width) for edge in prepared_edges):
         raise MatchingError("Prepared road edges do not match target image dimensions")
 
+    if previous_motion_mask is not None and previous_motion_mask.shape != target_mask.shape:
+        raise MatchingError("previous_motion_mask must match target_mask dimensions")
     mask = np.where(target_mask > 0, 255, 0).astype(np.uint8)
     contour_map = np.zeros_like(mask)
     contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
@@ -222,7 +226,12 @@ def match_road_graph_to_mask(
 
     candidates: list[dict[str, Any]] = []
     weight_sum = (config.road_drawing_weight + config.road_density_weight
-                  + config.multi_scale_weight + config.skeleton_weight)
+                  + config.multi_scale_weight + config.skeleton_weight
+                  + (config.optical_flow_weight if previous_motion_mask is not None else 0.0))
+    motion_flat = (
+        np.where(previous_motion_mask > 0, 255, 0).astype(np.uint8).reshape(-1)
+        if previous_motion_mask is not None else None
+    )
     for edge in prepared_edges:
         pixels = edge.pixel_indices
         proximity = float(
@@ -232,6 +241,9 @@ def match_road_graph_to_mask(
             np.exp(-multi_scale_flat[pixels] / (config.contour_tolerance_px * 1.5)).mean()
         )
         skeleton_score = float(skeleton_flat[pixels].mean() / 255.0)
+        motion_score = (
+            float(motion_flat[pixels].mean() / 255.0) if motion_flat is not None else 0.0
+        )
         # Foreground occupancy is a more stable signal than raw brightness:
         # the source grayscale is affected by exposure and scene lighting.
         density = float(mask.reshape(-1)[pixels].mean() / 255.0)
@@ -240,6 +252,7 @@ def match_road_graph_to_mask(
             + config.road_density_weight * density
             + config.multi_scale_weight * multi_scale
             + config.skeleton_weight * skeleton_score
+            + (config.optical_flow_weight * motion_score if motion_flat is not None else 0.0)
         ) / weight_sum
         if previous_edge_ids and edge.edge_id in previous_edge_ids:
             score = min(1.0, score + config.temporal_coherence * 0.1)
@@ -250,6 +263,7 @@ def match_road_graph_to_mask(
             "density": density,
             "multi_scale": multi_scale,
             "skeleton": skeleton_score,
+            "motion": motion_score,
             "pixels": edge.pixel_indices,
         })
 
@@ -276,11 +290,12 @@ def match_road_graph_to_mask(
             "density_score": item["density"],
             "multi_scale_score": item["multi_scale"],
             "skeleton_score": item["skeleton"],
+            "optical_flow_score": item["motion"],
         }
         for item in selected
     ]
     metadata = {
-        "algorithm": "hybrid-greedy-v4-multiscale-skeleton",
+        "algorithm": "hybrid-greedy-v5-flow-multiscale-skeleton",
         "input_width": width,
         "input_height": height,
         "candidate_edges": len(candidates),
