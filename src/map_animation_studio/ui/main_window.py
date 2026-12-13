@@ -47,6 +47,7 @@ from map_animation_studio.matching.sequence import (
     SequenceMatchingConfig,
     match_frame_sequence,
 )
+from map_animation_studio.ui.map_canvas import MapCanvas
 from map_animation_studio.project.manager import (
     ProjectError,
     create_project,
@@ -124,13 +125,11 @@ class MainWindow(QMainWindow):
         self.video_label.setStyleSheet(
             "padding: 14px; background: #202631; border-radius: 8px; color: #c3cad5;"
         )
-        self.map_label = QLabel("Load a saved OSM GraphML file to create a road raster preview.")
-        self.map_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.map_label.setMinimumSize(640, 360)
+        self.map_label = MapCanvas(self)
+        self.map_label.setText("Load a saved OSM GraphML file to create a road raster preview.")
         self.map_label.setStyleSheet(
-            "padding: 10px; background: #151a22; border: 1px solid #303846; border-radius: 8px;"
+            "background: #151a22; border: 1px solid #303846; border-radius: 8px;"
         )
-        self.map_label.setScaledContents(True)
 
         layout.addWidget(self.project_label)
         layout.addWidget(self.video_label)
@@ -192,10 +191,16 @@ class MainWindow(QMainWindow):
             return
         try:
             self.project_data = load_project(Path(folder))
+            recovered = bool(self.project_data.pop("_recovered_from_backup", False))
             self.project_folder = Path(folder)
             self.road_graph = None
             self._clear_preview()
             self._refresh_project()
+            if recovered:
+                QMessageBox.warning(
+                    self, "Project recovered",
+                    "The main project manifest was unreadable. The last valid backup was restored.",
+                )
             graph_file = self.project_data.get("map", {}).get("graph_file")
             if graph_file:
                 candidate = Path(graph_file)
