@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from map_animation_studio.app.workers import JobWorker
+from map_animation_studio.animation.effects import EffectSettings
 from map_animation_studio.animation.timeline import TimelineSettings
 from map_animation_studio.render.ffmpeg_encoder import encode_sequence
 from map_animation_studio.render.image_exporter import (
@@ -790,7 +791,8 @@ class MainWindow(QMainWindow):
 
         def operation(progress):
             progress(0, 1)
-            result = encode_sequence(manifest, output_path, settings)
+            effects = EffectSettings(**self.project_data.get("effects", {}))
+            result = encode_sequence(manifest, output_path, settings, effects=effects)
             progress(1, 1)
             return result
 
@@ -824,7 +826,8 @@ class MainWindow(QMainWindow):
 
         def operation(progress):
             progress(0, 1)
-            result = export_gif(manifest, output_path, width, height)
+            effects = EffectSettings(**self.project_data.get("effects", {}))
+            result = export_gif(manifest, output_path, width, height, effects=effects)
             progress(1, 1)
             return result
 
@@ -855,7 +858,8 @@ class MainWindow(QMainWindow):
         output_dir = Path(folder)
 
         def operation(progress):
-            result = export_png_sequence(manifest, output_dir, width, height)
+            effects = EffectSettings(**self.project_data.get("effects", {}))
+            result = export_png_sequence(manifest, output_dir, width, height, effects=effects)
             progress(result["frame_count"], result["frame_count"])
             return result
 
