@@ -32,11 +32,12 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
 - Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
+- Desktop OSM graph download using user-entered WGS84 bounds and selectable network type, persisted in the project.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
 
 ## Remaining in current phases
 
-- GUI: navigation/workspace and settings; initial non-blocking worker integration now covers frame extraction and preprocessing.
+- GUI: navigation/workspace and settings; initial non-blocking worker integration covers frame extraction, preprocessing, and OSM graph download.
 - Video: expose extraction and preprocessing controls in the GUI; validate behavior on representative codecs and footage.
 
 ## Deferred phases
