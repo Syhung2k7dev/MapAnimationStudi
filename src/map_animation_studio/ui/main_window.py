@@ -260,6 +260,8 @@ class MainWindow(QMainWindow):
             self.project_data = load_project(Path(folder))
             recovered = bool(self.project_data.pop("_recovered_from_backup", False))
             self.project_folder = Path(folder)
+            add_recent_project(self.project_folder)
+            self._refresh_recent_projects_menu()
             self.road_graph = None
             self._clear_preview()
             self._refresh_project()
