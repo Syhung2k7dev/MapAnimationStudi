@@ -13,6 +13,7 @@ from map_animation_studio.matching.edge_matcher import (
     MatchingConfig,
     MatchingError,
     match_road_graph_to_mask,
+    prepare_road_edges,
     save_match_result,
 )
 
@@ -82,6 +83,12 @@ def match_frame_sequence(
         raise MatchingError(f"No *_mask.png files found in {processed_dir}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    first_mask = cv2.imread(str(masks[0]), cv2.IMREAD_GRAYSCALE)
+    if first_mask is None:
+        raise MatchingError(f"Could not read processed mask: {masks[0]}")
+    prepared_edges = prepare_road_edges(
+        graph, first_mask.shape, config.matching.line_thickness
+    )
     previous_ids: set[str] = set()
     previous_gray: np.ndarray | None = None
     records: list[dict[str, Any]] = []
@@ -111,6 +118,7 @@ def match_frame_sequence(
             target_gray=gray,
             config=config.matching,
             previous_edge_ids=previous_ids,
+            prepared_edges=prepared_edges,
         )
         output_path = output_dir / f"{mask_path.stem.replace('_mask', '')}_roads.png"
         metadata = save_match_result(result, output_path)
@@ -130,7 +138,7 @@ def match_frame_sequence(
             progress(index, total)
 
     manifest = {
-        "algorithm": "hybrid-sequence-v1",
+        "algorithm": "hybrid-sequence-v2-cached-edges",
         "processed_dir": str(processed_dir),
         "output_dir": str(output_dir),
         "frame_count": len(records),
