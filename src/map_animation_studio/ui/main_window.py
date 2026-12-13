@@ -222,7 +222,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Open a project", "Create or open a project first.")
             return
         dialog = ProjectSettingsDialog(self.project_data, self)
-        if dialog.exec() != dialog.DialogCode.Accepted:
+        if dialog.exec() != 1:
             return
         values = dialog.values()
         for key, value in values.items():
