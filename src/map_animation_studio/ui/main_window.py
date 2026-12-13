@@ -8,6 +8,8 @@ import cv2
 from PySide6.QtCore import Qt, QThread, QTimer, Slot
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QDoubleSpinBox,
     QFileDialog,
     QInputDialog,
     QHBoxLayout,
@@ -30,7 +32,8 @@ from map_animation_studio.render.ffmpeg_encoder import encode_sequence
 from map_animation_studio.render.image_exporter import (
     export_gif, export_png_sequence,
 )
-from map_animation_studio.core.config import ensure_app_dirs
+from map_animation_studio.core.cache import clear_directory_contents, directory_size_bytes, format_bytes
+from map_animation_studio.core.config import CACHE_DIR, ensure_app_dirs
 from map_animation_studio.core.recent_projects import add_recent_project, load_recent_projects
 from map_animation_studio.map.osm_provider import (
     GeographicBounds,
@@ -107,6 +110,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Relink source video", self.relink_source_video),
             ("Project settings", self.edit_project_settings),
+            ("Registration", self.edit_registration),
             ("Check project integrity", self.check_project_integrity),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
@@ -157,13 +161,31 @@ class MainWindow(QMainWindow):
         self.clip_end_spin = QSpinBox()
         self.clip_end_spin.setPrefix("Out: ")
         self.clip_end_spin.setRange(0, 0)
+        self.speed_spin = QDoubleSpinBox()
+        self.speed_spin.setPrefix("Speed: ")
+        self.speed_spin.setSuffix("x")
+        self.speed_spin.setRange(0.1, 8.0)
+        self.speed_spin.setSingleStep(0.1)
+        self.speed_spin.setValue(1.0)
+        self.speed_spin.valueChanged.connect(self._sync_preview_timer)
+        self.loop_checkbox = QCheckBox("Loop")
+        self.loop_checkbox.setChecked(True)
         self.fit_view_button = QPushButton("Fit view")
         self.fit_view_button.clicked.connect(self.map_label.fit_to_view)
+        self.select_crop_button = QPushButton("Select crop")
+        self.select_crop_button.setCheckable(True)
+        self.select_crop_button.clicked.connect(self._toggle_crop_selection)
+        self.clear_crop_button = QPushButton("Clear crop")
+        self.clear_crop_button.clicked.connect(self._clear_crop_selection)
         preview_controls.addWidget(self.preview_button)
         preview_controls.addWidget(self.timeline_slider, 1)
         preview_controls.addWidget(self.timeline_label)
         preview_controls.addWidget(self.clip_start_spin)
         preview_controls.addWidget(self.clip_end_spin)
+        preview_controls.addWidget(self.speed_spin)
+        preview_controls.addWidget(self.loop_checkbox)
+        preview_controls.addWidget(self.select_crop_button)
+        preview_controls.addWidget(self.clear_crop_button)
         preview_controls.addWidget(self.fit_view_button)
         layout.addLayout(preview_controls)
         layout.addWidget(self.map_label, 1)
@@ -178,6 +200,7 @@ class MainWindow(QMainWindow):
             ("Open project", self.open_project),
             ("Import video", self.import_video),
             ("Project settings", self.edit_project_settings),
+            ("Registration", self.edit_registration),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
             ("Download road graph", self.download_graph),
@@ -188,6 +211,7 @@ class MainWindow(QMainWindow):
             ("Export MP4", self.export_mp4),
             ("Export GIF", self.export_gif),
             ("Export PNG sequence", self.export_png_sequence),
+            ("Clear cache", self.clear_cache),
         ):
             action = QAction(title, self)
             action.triggered.connect(callback)
@@ -316,6 +340,28 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Project settings saved")
         except ProjectError as exc:
             QMessageBox.critical(self, "Settings error", str(exc))
+
+    def edit_registration(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        from map_animation_studio.ui.registration_dialog import RegistrationDialog
+
+        dialog = RegistrationDialog(self.project_data.get("registration"), self)
+        if dialog.exec() != 1:
+            return
+        self.project_data["registration"] = dialog.value()
+        try:
+            save_project(self.project_folder, self.project_data)
+            reg = self.project_data["registration"]
+            if reg.get("matrix"):
+                self.statusBar().showMessage(
+                    f"Registration saved ({reg.get('kind')}, mean error {reg.get('mean_error_px'):.3f}px). Rebuild preview/match to apply."
+                )
+            else:
+                self.statusBar().showMessage("Registration cleared.")
+        except ProjectError as exc:
+            QMessageBox.critical(self, "Registration error", str(exc))
 
 
     def _project_asset_path(self, value: str | Path | None) -> Path | None:
@@ -647,6 +693,7 @@ class MainWindow(QMainWindow):
                     rotation_degrees=float(self.project_data.get("matching", {}).get(
                         "rotation_degrees", 0.0
                     )),
+                    registration=self.project_data.get("registration"),
                 )
             )
             progress(1, 1)
@@ -698,6 +745,7 @@ class MainWindow(QMainWindow):
             multi_scale_weight=float(matching_settings.get("multi_scale_weight", 0.15)),
             skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
             optical_flow_weight=float(matching_settings.get("optical_flow_weight", 0.10)),
+            registration=self.project_data.get("registration"),
         )
 
         def operation(progress):
@@ -751,6 +799,7 @@ class MainWindow(QMainWindow):
             multi_scale_weight=float(matching_settings.get("multi_scale_weight", 0.15)),
             skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
             optical_flow_weight=float(matching_settings.get("optical_flow_weight", 0.10)),
+            registration=self.project_data.get("registration"),
         )
         sequence_config = SequenceMatchingConfig(
             matching=matching_config,
@@ -835,6 +884,14 @@ class MainWindow(QMainWindow):
             self.clip_end_spin.setValue(end)
         return start, end
 
+    def _sync_preview_timer(self) -> None:
+        if self.preview_timer.isActive():
+            self.preview_timer.setInterval(self._preview_interval_ms())
+
+    def _preview_interval_ms(self) -> int:
+        speed = max(0.1, float(self.speed_spin.value()))
+        return max(1, round(1000 / (self.preview_fps * speed)))
+
     def _advance_preview(self) -> None:
         if not self.preview_paths:
             self.preview_timer.stop()
@@ -842,7 +899,12 @@ class MainWindow(QMainWindow):
         start, end = self._clip_range()
         next_index = self.timeline_slider.value() + 1
         if next_index < start or next_index > end:
-            next_index = start
+            if self.loop_checkbox.isChecked():
+                next_index = start
+            else:
+                self.preview_timer.stop()
+                self.preview_button.setText("Play preview")
+                return
         self.timeline_slider.setValue(next_index)
 
     def toggle_preview(self) -> None:
@@ -852,7 +914,7 @@ class MainWindow(QMainWindow):
             self.preview_timer.stop()
             self.preview_button.setText("Play preview")
         else:
-            self.preview_timer.start(max(1, round(1000 / self.preview_fps)))
+            self.preview_timer.start(self._preview_interval_ms())
             self.preview_button.setText("Pause preview")
 
     def _matched_sequence_manifest(self) -> Path | None:
@@ -999,6 +1061,79 @@ class MainWindow(QMainWindow):
 
         self._start_background_job("Writing PNG sequence…", operation, completed)
 
+
+    def _toggle_crop_selection(self, enabled: bool) -> None:
+        if hasattr(self.map_label, "set_selection_mode"):
+            self.map_label.set_selection_mode(enabled)
+        self.statusBar().showMessage(
+            "Drag on the map to select a crop region, then release to apply." if enabled
+            else "Crop selection disabled."
+        )
+
+    def _clear_crop_selection(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            return
+        matching = self.project_data.setdefault("matching", {})
+        matching["viewport_crop"] = [0.0, 0.0, 1.0, 1.0]
+        matching["rotation_degrees"] = 0.0
+        if hasattr(self.map_label, "clear_selection_rect"):
+            self.map_label.clear_selection_rect()
+        try:
+            save_project(self.project_folder, self.project_data)
+            self.statusBar().showMessage("Viewport crop/rotation reset to full map.")
+        except ProjectError as exc:
+            QMessageBox.critical(self, "Settings error", str(exc))
+
+    def apply_viewport_crop(self, crop: tuple[float, float, float, float]) -> None:
+        if self.project_data is None or self.project_folder is None:
+            return
+        left, top, right, bottom = crop
+        if right - left < 0.01 or bottom - top < 0.01:
+            QMessageBox.warning(self, "Crop too small", "Select a larger region.")
+            return
+        matching = self.project_data.setdefault("matching", {})
+        matching["viewport_crop"] = [round(left, 6), round(top, 6), round(right, 6), round(bottom, 6)]
+        try:
+            save_project(self.project_folder, self.project_data)
+            self.statusBar().showMessage(
+                f"Viewport crop saved: L={left:.3f} T={top:.3f} R={right:.3f} B={bottom:.3f}. Rebuild preview/match to apply."
+            )
+        except ProjectError as exc:
+            QMessageBox.critical(self, "Settings error", str(exc))
+
+    def clear_cache(self) -> None:
+        global_size = directory_size_bytes(CACHE_DIR)
+        project_size = 0
+        project_cache_paths: list[Path] = []
+        if self.project_folder is not None:
+            for rel in ("frames/processed", "matching/sequence", "preview"):
+                p = self.project_folder / rel
+                if p.exists():
+                    project_cache_paths.append(p)
+                    project_size += directory_size_bytes(p)
+        message = (
+            f"Global cache: {format_bytes(global_size)}\n"
+            f"Project derived cache (processed frames / matching sequence / preview): {format_bytes(project_size)}\n\n"
+            "Delete global cache and selected project derived outputs? Source video, manifest, and saved graph are kept."
+        )
+        answer = QMessageBox.question(
+            self, "Clear cache", message,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        removed = 0
+        freed = 0
+        r, f = clear_directory_contents(CACHE_DIR, keep_root=True)
+        removed += r
+        freed += f
+        for path in project_cache_paths:
+            r, f = clear_directory_contents(path, keep_root=True)
+            removed += r
+            freed += f
+        self._clear_preview()
+        self.statusBar().showMessage(f"Cache cleared: {removed} items, {format_bytes(freed)} freed.")
 
     def closeEvent(self, event) -> None:
         if self._job_thread is not None:

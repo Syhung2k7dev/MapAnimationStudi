@@ -30,6 +30,7 @@ class MatchingConfig:
     multi_scale_weight: float = 0.15
     skeleton_weight: float = 0.10
     optical_flow_weight: float = 0.10
+    registration: dict[str, Any] | None = None
 
     def validate(self) -> None:
         if self.road_drawing_weight < 0 or self.road_density_weight < 0:
@@ -95,6 +96,7 @@ def prepare_road_edges(
     line_thickness: int = 1,
     viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
     rotation_degrees: float = 0.0,
+    registration: dict[str, Any] | None = None,
 ) -> list[PreparedRoadEdge]:
     """Project and rasterize each road edge once for repeated frame matching."""
     height, width = image_shape
@@ -139,7 +141,9 @@ def prepare_road_edges(
                 edge_canvas, [points.reshape((-1, 1, 2))], False,
                 255, line_thickness, cv2.LINE_8,
             )
-        edge_canvas = apply_viewport(edge_canvas, viewport_crop, rotation_degrees)
+        edge_canvas = apply_viewport(
+            edge_canvas, viewport_crop, rotation_degrees, registration=registration
+        )
         ys, xs = np.nonzero(edge_canvas)
         if len(xs):
             pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
@@ -175,6 +179,7 @@ def match_road_graph_to_mask(
         prepared_edges = prepare_road_edges(
             graph, (height, width), config.line_thickness,
             config.viewport_crop, config.rotation_degrees,
+            registration=config.registration,
         )
     elif any(edge.image_shape != (height, width) for edge in prepared_edges):
         raise MatchingError("Prepared road edges do not match target image dimensions")

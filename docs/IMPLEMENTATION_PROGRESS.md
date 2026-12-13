@@ -44,3 +44,25 @@ The latest implementation increment expands the first end-to-end workflow beyond
 - Clean Windows machine build and runtime verification, installer, app icon, final licensing review.
 
 No Windows runtime or visual-quality validation is claimed by this log. The code changes are committed to develop; runtime verification remains a separate step.
+
+## Increment: viewport selection UI, registration foundation, cache/playback controls
+
+### Map / viewport selection
+- Added interactive crop selection on the map canvas (Select crop mode): drag a rectangle on the map preview to set normalized matching.viewport_crop, saved to project manifest. Added Clear crop to reset crop/rotation.
+- Kept existing pan/zoom/fit behavior when selection mode is off.
+
+### Geographic registration foundation (priority A, partial)
+- Added map/registration.py with control-point model, affine/projective transform computation (cv2), reprojection error reporting, and image warp application.
+- Added Registration dialog (UI) to enter/edit control-point pairs (map pixel <-> frame pixel, optional lat/lon), compute transform, and save to manifest.
+- Added egistration field to project manifest defaults (backward compatible; old projects load with no registration).
+- Wired optional registration warp through viewport/rasterizer/matching config so the same transform is applied consistently when present.
+- Validation report now shows registration status.
+
+### Cache / playback
+- Added global/project derived cache size/clear helpers (core/cache.py) and a Clear cache action (keeps source video, manifest, saved graph).
+- Added preview playback speed control and loop toggle.
+
+### Checks
+- python -m compileall -q src/map_animation_studio passed.
+- Smoke-tested registration transform computation/warp and cache helpers via Python scripts.
+- No Windows GUI runtime/manual visual validation performed in this environment.

@@ -1,8 +1,12 @@
 """Shared normalized viewport crop and rotation for map/matcher alignment."""
 from __future__ import annotations
 
+from typing import Any
+
 import cv2
 import numpy as np
+
+from map_animation_studio.map.registration import apply_registration_warp
 
 
 def validate_viewport(crop: tuple[float, float, float, float], rotation_degrees: float) -> None:
@@ -20,8 +24,9 @@ def apply_viewport(
     crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
     rotation_degrees: float = 0.0,
     interpolation: int = cv2.INTER_NEAREST,
+    registration: dict[str, Any] | None = None,
 ) -> np.ndarray:
-    """Crop a normalized rectangle, resize to canvas size, then rotate in place."""
+    """Crop a normalized rectangle, resize to canvas size, then rotate/warp in place."""
     validate_viewport(crop, rotation_degrees)
     if image is None or image.ndim != 2 or image.size == 0:
         raise ValueError("Viewport input must be a non-empty grayscale image")
@@ -38,5 +43,9 @@ def apply_viewport(
         transformed = cv2.warpAffine(
             transformed, matrix, (width, height),
             flags=interpolation, borderMode=cv2.BORDER_CONSTANT, borderValue=0,
+        )
+    if registration:
+        transformed = apply_registration_warp(
+            transformed, registration, output_size=(width, height), interpolation=interpolation
         )
     return transformed

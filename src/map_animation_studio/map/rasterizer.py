@@ -27,6 +27,7 @@ class RasterConfig:
     antialias: bool = True
     viewport_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
     rotation_degrees: float = 0.0
+    registration: dict[str, Any] | None = None
 
     def validate(self) -> None:
         if self.width < 32 or self.height < 32:
@@ -122,7 +123,9 @@ def rasterize_road_graph(
         if drew_edge:
             edge_ids.append("|".join(str(part) for part in edge_id) if isinstance(edge_id, tuple) else str(edge_id))
 
-    canvas = apply_viewport(canvas, config.viewport_crop, config.rotation_degrees)
+    canvas = apply_viewport(
+        canvas, config.viewport_crop, config.rotation_degrees, registration=config.registration
+    )
 
     output_path = output_path.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -34,6 +34,13 @@ def create_project(folder: Path, name: str) -> dict[str, Any]:
             "morph_kernel": 3,
         },
         "map": {"provider": "OpenStreetMap", "graph_file": None, "bounds": None},
+        "registration": {
+            "kind": "affine",
+            "points": [],
+            "matrix": None,
+            "mean_error_px": None,
+            "max_error_px": None,
+        },
         "matching": {
             "mode": "hybrid",
             "road_drawing_weight": 0.55,

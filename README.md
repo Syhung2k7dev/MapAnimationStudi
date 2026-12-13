@@ -12,22 +12,23 @@ Implemented:
 - Classical OpenCV preprocessing: grayscale, threshold masks, contours, and distance maps.
 - SHA-256/configuration-keyed preprocessing cache to skip unchanged frame work.
 - OSMnx road graph download from user-entered WGS84 bounds, GraphML persistence, and OSM attribution metadata.
-- Interactive map/preview canvas with mouse-wheel zoom and drag panning, plus shared normalized crop/rotation applied consistently to rasterization and matching.
+- Interactive map/preview canvas with mouse-wheel zoom and drag panning, visual rectangle crop selection saved to project settings, and shared normalized crop/rotation applied consistently to rasterization and matching.
 - Persistent recent-project menu for the last ten valid projects.
 - Hybrid matching based on contour proximity, foreground occupancy, multi-scale contour shape, morphological skeleton alignment and optional optical-flow temporal priors, with cached sparse road-pixel indices.
 - Sequence matching with previous-frame continuity, histogram scene-cut detection, per-frame content/config/graph cache keys, reuse of unchanged results, and a sequence manifest.
-- Timeline frame slider, play/pause preview and editable inclusive In/Out trim controls; selected clip range is honored by MP4, GIF and PNG export.
+- Timeline frame slider, play/pause preview, playback speed and loop controls, and editable inclusive In/Out trim controls; selected clip range is honored by MP4, GIF and PNG export.
 - Shared brightness, contrast, gamma, inversion and fade effects applied at export.
 - MP4/H.264 export through FFmpeg with machine-readable progress reporting.
 - GIF export with per-frame timing and PNG sequence export with timing metadata; both report per-frame progress.
 - Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
 - Project settings dialog for sampling, preprocessing, matching, temporal behavior, and output dimensions/quality.
-- Read-only project integrity report for source, graph, extracted frames, processed masks, and matched sequence outputs.
+- Control-point registration dialog (affine/projective) with reprojection error reporting; saved transform can be applied in viewport/raster/matching pipeline (foundation, not full GIS georeferencing UI).
+- Read-only project integrity report for source, graph, extracted frames, processed masks, matched sequence outputs, and registration status.
 - Cooperative cancellation for frame extraction, preprocessing, sequence matching and MP4/GIF/PNG export; the app waits for safe cancellation before shutdown.
 - Imported/relinked source videos are copied into the project and referenced by relative path.
 - Windows PyInstaller build specification and PowerShell build script.
 
-This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Geographic control-point registration, connectivity-aware global matching, global temporal optimization beyond the local optical-flow prior, per-frame timing edits, transitions, overlays, glow, keyframed effects, cache maintenance, and clean-machine packaging verification remain open work.
+This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Full geographic control-point registration (click-to-pick on map/frame, overlay preview, WGS84-grounded workflow), connectivity-aware global matching, global temporal optimization beyond the local optical-flow prior, per-frame timing edits, transitions, overlays, glow, keyframed effects, deeper cache policy, and clean-machine packaging verification remain open work.
 
 ## Technology
 

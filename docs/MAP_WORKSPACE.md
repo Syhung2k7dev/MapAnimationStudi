@@ -10,16 +10,19 @@ The canvas supports:
 - Mouse-wheel zoom anchored around the pointer, with bounded zoom levels.
 - Click-and-drag panning.
 - Fit-to-view after loading a new image and through the Fit view control.
+- Rectangle crop selection (`Select crop`) that saves normalized `matching.viewport_crop` to the project.
 - Frame preview through the same canvas.
 
 The Project settings dialog exposes video sampling dimensions/FPS, thresholding and morphology, matching weights and edge budget, temporal settings, output FPS, background color, and export dimensions/quality.
 
+A Registration dialog can store control-point pairs (map pixel -> frame pixel, optional lat/lon), compute affine/projective transforms, report reprojection error, and save the transform in the project manifest. When present, the transform is applied in the shared viewport/raster/matching pipeline.
+
 ## Remaining map work
 
-- Select a geographic viewport independently from the downloaded graph bounds.
-- Persist a stable viewport transform and use it for both graph rendering and target-frame registration.
-- Add road-class styling and road hierarchy weights.
-- Add spatial indexing and graph simplification for large regions.
-- Add optional map tile/background layers through a provider adapter that respects provider policies.
+- Full click-to-pick control points on map/frame previews with overlay preview.
+- WGS84-grounded geographic registration workflow and explicit coordinate transform evaluation.
+- Road-class styling and road hierarchy weights.
+- Spatial indexing and graph simplification for large regions.
+- Optional map tile/background layers through a provider adapter that respects provider policies.
 
-The current canvas is an interactive image viewer, not a GIS editor. It does not yet georeference arbitrary video frames or provide a rectangle crop/rotation tool.
+The current canvas is an interactive image viewer with basic crop selection, not a full GIS editor.

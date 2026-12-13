@@ -82,6 +82,14 @@ def inspect_project(folder: Path, manifest: dict[str, Any]) -> dict[str, Any]:
         "path": str(sequence_manifest),
     })
 
+    reg = manifest.get("registration") if isinstance(manifest.get("registration"), dict) else {}
+    points = reg.get("points", []) if isinstance(reg.get("points"), list) else []
+    checks.append({
+        "name": "Registration",
+        "status": "ok" if reg.get("matrix") else ("not_set" if not points else "incomplete"),
+        "count": len(points),
+    })
+
     blocking = [item for item in checks if item["status"] in {"missing", "invalid"}]
     ready = all(item["status"] == "ok" for item in checks)
     return {

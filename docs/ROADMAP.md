@@ -43,9 +43,11 @@ The project is organized into 12 major phases. Status reflects code present in t
 ### Desktop and project workflow
 - Persistent recent-project list, read-only project integrity report and missing-source relinking are implemented.
 - Cooperative cancel controls are implemented for frame extraction, preprocessing, sequence matching and exports; safe shutdown waits for cancellation to reach a frame/progress boundary.
+- Cache size/clear action is implemented (global + project-derived cache cleanup); automatic size limits/policies remain.
 
 ### Map workspace
-- Normalized crop and rotation are persisted and shared by rasterization/matching; geographic control-point registration remains.
+- Normalized crop and rotation are persisted and shared by rasterization/matching; interactive rectangle crop selection exists on the map canvas.
+- Control-point registration foundation exists (affine/projective transform, reprojection error, manifest storage, pipeline warp hook); click-to-pick UI, overlay preview, and full WGS84-grounded workflow remain.
 - Road-class styling and optional road hierarchy weighting.
 - Large-area graph simplification and spatial indexing.
 
@@ -56,8 +58,8 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Tune against real sample footage and visually inspect outputs.
 
 ### Timeline, preview and effects
-- In/Out trim is implemented; editable per-frame durations, transitions, overlays, glow and keyframed effects remain.
-- Better preview scaling and playback controls, including speed and loop options.
+- In/Out trim is implemented; playback speed and loop controls are implemented; editable per-frame durations, transitions, overlays, glow and keyframed effects remain.
+- Better preview scaling and richer playback controls remain.
 - More responsive progress reporting for encoding and long jobs.
 
 ### Reliability and distribution
