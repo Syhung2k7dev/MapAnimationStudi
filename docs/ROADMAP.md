@@ -5,17 +5,17 @@ The project is organized into 12 major phases. Status reflects code present in t
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Project foundation, configuration, logging, persistence | Implemented baseline with manifest backup/recovery |
-| 2 | Desktop GUI and navigation | In progress; project workflow, map canvas, workers and preview exist |
+| 2 | Desktop GUI and navigation | In progress; project settings, portable source relinking, map canvas, workers and preview exist |
 | 3 | Video ingestion and preprocessing | In progress; extraction, CV preprocessing and cache exist |
 | 4 | OSM acquisition and graph construction | In progress; download, GraphML and provenance exist |
 | 5 | Map workspace and road visualization | In progress; zoom/pan canvas exists, viewport registration remains |
 | 6 | Hybrid road-to-image matching | In progress; foreground/contour scoring and sparse edge cache |
-| 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity and scene-cut reset |
+| 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset and resumable per-frame cache |
 | 8 | Timeline and effects | In progress; timestamp timing and basic playback, editing/effects remain |
 | 9 | Preview and rendering | In progress; frame preview and FFmpeg rendering |
 | 10 | MP4, GIF and PNG export | Implemented first versions; output verification still required |
-| 11 | Performance, caching and recovery | In progress; preprocessing cache and project backup/recovery |
-| 12 | Windows packaging and documentation | In progress; PyInstaller spec and PowerShell build script |
+| 11 | Performance, caching and recovery | In progress; preprocessing and sequence caches, project backup/recovery |
+| 12 | Windows packaging and documentation | In progress; PyInstaller spec, PowerShell build script and module entry point; clean-machine verification remains |
 
 ## Implemented
 
@@ -23,7 +23,9 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Versioned JSON project manifest with atomic replacement, previous-manifest backup, and recovery from a valid backup.
 - Video metadata inspection, sequential frame sampling, source timestamps, and frame extraction.
 - Classical OpenCV preprocessing for grayscale, foreground masks, contours, and distance transforms.
-- SHA-256/configuration-keyed preprocessing cache; unchanged source frames can skip preprocessing and output writes.
+- SHA-256/configuration-keyed preprocessing cache; unchanged source frames can skip decoding, preprocessing, and output writes.
+- Per-frame sequence cache keyed by source masks, graph raster fingerprint, matching settings, scene-cut state, and previous selected edge IDs.
+- Imported/relinked source video is copied into the project and stored as a relative path.
 - OSMnx road graph download using validated WGS84 bounds, GraphML persistence, and OSM attribution metadata.
 - Static road graph rasterization and an interactive zoom/pan canvas for map and frame previews.
 - Hybrid matching using contour proximity and foreground occupancy; sparse road-pixel arrays are reused across a sequence.
