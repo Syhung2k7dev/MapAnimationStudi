@@ -1,10 +1,11 @@
-# Background video processing
+# Background jobs
 
-The desktop window now exposes **Extract frames** and **Preprocess frames** actions. Both run through the reusable `app.workers.JobWorker` on a Qt `QThread`, keeping the main window responsive while processing.
+Long-running extraction, preprocessing, OSM download, GraphML loading, map rasterization, single-frame matching, sequence matching, and export operations run through app.workers.JobWorker on a Qt QThread.
 
-- Frame extraction reads the imported source video and writes sampled frames to `frames/source`.
-- Preprocessing reads those extracted frames and writes grayscale, mask, contour, and distance outputs to `frames/processed`.
-- Progress is reported to a modal progress dialog.
-- Only one background job is allowed at a time.
+- Worker progress and result/error callbacks are routed to MainWindow-owned Qt slots so UI updates run on the GUI thread.
+- Only one background operation runs at a time.
+- The progress dialog is modal and currently has no cancellation button because the worker operations do not yet share a cancellation token.
+- FFmpeg and GIF encoders currently report coarse progress rather than frame-by-frame encoding progress.
+- Project settings can be changed between jobs. A running job uses the settings snapshot captured when it starts.
 
-The current UI uses a default sampling rate of 5 FPS and maximum frame dimensions of 1280×720. These are initial defaults; a settings panel for per-project overrides is still required. The first worker implementation does not yet expose cancellation.
+The remaining worker work is cooperative cancellation, safe shutdown, and finer-grained progress reporting.
