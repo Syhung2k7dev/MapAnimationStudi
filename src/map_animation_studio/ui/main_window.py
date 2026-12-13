@@ -23,7 +23,10 @@ from PySide6.QtWidgets import (
 
 from map_animation_studio.app.workers import JobWorker
 from map_animation_studio.animation.timeline import TimelineSettings
-from map_animation_studio.render.ffmpeg_encoder import ExportError, encode_sequence
+from map_animation_studio.render.ffmpeg_encoder import encode_sequence
+from map_animation_studio.render.image_exporter import (
+    ImageExportError, export_gif, export_png_sequence,
+)
 from map_animation_studio.core.config import ensure_app_dirs
 from map_animation_studio.map.osm_provider import (
     GeographicBounds,
@@ -102,6 +105,8 @@ class MainWindow(QMainWindow):
             ("Match target mask", self.match_target_mask),
             ("Match frame sequence", self.match_frame_sequence),
             ("Export MP4", self.export_mp4),
+            ("Export GIF", self.export_gif),
+            ("Export PNG sequence", self.export_png_sequence),
         )
         for title, callback in action_items:
             button = QPushButton(title)
@@ -159,6 +164,9 @@ class MainWindow(QMainWindow):
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
             ("Match frame sequence", self.match_frame_sequence),
+            ("Export MP4", self.export_mp4),
+            ("Export GIF", self.export_gif),
+            ("Export PNG sequence", self.export_png_sequence),
         ):
             action = QAction(title, self)
             action.triggered.connect(callback)
@@ -651,6 +659,83 @@ class MainWindow(QMainWindow):
             )
 
         self._start_background_job("Encoding MP4 animation…", operation, completed)
+
+
+    def _matched_sequence_manifest(self) -> Path | None:
+        if self.project_folder is None or self.project_data is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return None
+        manifest = self.project_folder / "matching" / "sequence" / "sequence.json"
+        if not manifest.is_file():
+            QMessageBox.information(
+                self, "Match the frame sequence first",
+                "Run Match frame sequence before exporting.",
+            )
+            return None
+        return manifest
+
+    def export_gif(self) -> None:
+        manifest = self._matched_sequence_manifest()
+        if manifest is None:
+            return
+        default_output = self.project_folder / "export" / "animation.gif"
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export animated GIF", str(default_output), "GIF image (*.gif)"
+        )
+        if not filename:
+            return
+        output_path = Path(filename)
+        if output_path.suffix.lower() != ".gif":
+            output_path = output_path.with_suffix(".gif")
+        settings = self.project_data.get("export", {})
+        width = int(settings.get("gif_width", 960))
+        height = int(settings.get("gif_height", 540))
+
+        def operation(progress):
+            progress(0, 1)
+            result = export_gif(manifest, output_path, width, height)
+            progress(1, 1)
+            return result
+
+        def completed(result):
+            self.statusBar().showMessage(f"GIF exported · {result['frame_count']:,} frames")
+            QMessageBox.information(
+                self, "GIF export complete",
+                f"Saved: {result['output_path']}\n"
+                f"{result['frame_count']:,} frames · "
+                f"{result['duration_seconds']:.2f} seconds",
+            )
+
+        self._start_background_job("Encoding animated GIF…", operation, completed)
+
+    def export_png_sequence(self) -> None:
+        manifest = self._matched_sequence_manifest()
+        if manifest is None:
+            return
+        default_output = self.project_folder / "export" / "png_sequence"
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose PNG sequence output folder", str(default_output)
+        )
+        if not folder:
+            return
+        settings = self.project_data.get("export", {})
+        width = int(settings.get("png_width", 1920))
+        height = int(settings.get("png_height", 1080))
+        output_dir = Path(folder)
+
+        def operation(progress):
+            result = export_png_sequence(manifest, output_dir, width, height)
+            progress(result["frame_count"], result["frame_count"])
+            return result
+
+        def completed(result):
+            self.statusBar().showMessage(f"PNG sequence exported · {result['frame_count']:,} frames")
+            QMessageBox.information(
+                self, "PNG export complete",
+                f"Saved {result['frame_count']:,} PNG frames to:\n{result['output_dir']}",
+            )
+
+        self._start_background_job("Writing PNG sequence…", operation, completed)
 
     def _refresh_project(self) -> None:
         if self.project_folder and self.project_data:
