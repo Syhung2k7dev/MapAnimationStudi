@@ -52,6 +52,7 @@ See [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) for extraction and preproce
 - [Video pipeline](docs/VIDEO_PIPELINE.md)
 - [OSM graph pipeline](docs/OSM_PIPELINE.md)
 - [Map workspace and rasterization](docs/MAP_WORKSPACE.md)
+- [Hybrid matching](docs/MATCHING.md)
 - [Licensing and attribution notes](docs/LICENSES.md)
 
 ## Data attribution
