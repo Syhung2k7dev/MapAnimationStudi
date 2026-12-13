@@ -41,6 +41,7 @@ class MatchingConfig:
 class PreparedRoadEdge:
     edge_id: str
     pixel_indices: np.ndarray
+    image_shape: tuple[int, int]
 
 
 @dataclass
@@ -128,7 +129,7 @@ def prepare_road_edges(
         ys, xs = np.nonzero(edge_canvas)
         if len(xs):
             pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
-            prepared.append(PreparedRoadEdge(_edge_key(edge_id), pixel_indices))
+            prepared.append(PreparedRoadEdge(_edge_key(edge_id), pixel_indices, (height, width)))
     if not prepared:
         raise MatchingError("Road graph has no rasterizable edges")
     return prepared
@@ -154,11 +155,7 @@ def match_road_graph_to_mask(
         raise MatchingError("target_gray must have the same dimensions as target_mask")
     if prepared_edges is None:
         prepared_edges = prepare_road_edges(graph, (height, width), config.line_thickness)
-    elif any(
-        edge.pixel_indices.size
-        and int(edge.pixel_indices.max()) >= height * width
-        for edge in prepared_edges
-    ):
+    elif any(edge.image_shape != (height, width) for edge in prepared_edges):
         raise MatchingError("Prepared road edges do not match target image dimensions")
 
     mask = np.where(target_mask > 0, 255, 0).astype(np.uint8)
