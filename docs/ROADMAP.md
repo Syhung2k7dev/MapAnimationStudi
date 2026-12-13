@@ -5,13 +5,13 @@ The project is organized into 12 major phases. Status reflects code present in t
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Project foundation, configuration, logging, persistence | Implemented baseline with manifest backup/recovery |
-| 2 | Desktop GUI and navigation | In progress; project settings, portable source relinking, map canvas, workers and preview exist |
+| 2 | Desktop GUI and navigation | In progress; project settings, portable source relinking, recent-project menu, map canvas, workers and preview exist |
 | 3 | Video ingestion and preprocessing | In progress; extraction, CV preprocessing and cache exist |
 | 4 | OSM acquisition and graph construction | In progress; download, GraphML and provenance exist |
 | 5 | Map workspace and road visualization | In progress; zoom/pan canvas exists, viewport registration remains |
 | 6 | Hybrid road-to-image matching | In progress; foreground density, multi-scale contour and skeleton scoring with sparse edge cache |
 | 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset, resumable per-frame cache and cooperative cancellation |
-| 8 | Timeline and effects | In progress; timestamp timing, preview and export-time brightness/contrast/gamma/invert/fades; clip editing remains |
+| 8 | Timeline and effects | In progress; timestamp timing, preview, In/Out frame trimming and export-time brightness/contrast/gamma/invert/fades; per-frame timing and transitions remain |
 | 9 | Preview and rendering | In progress; frame preview and FFmpeg rendering |
 | 10 | MP4, GIF and PNG export | Implemented first versions; output verification still required |
 | 11 | Performance, caching and recovery | In progress; preprocessing and sequence caches, project backup/recovery |
@@ -41,7 +41,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 ## Remaining work
 
 ### Desktop and project workflow
-- Recent-project list remains; read-only project integrity report and missing-source relinking are implemented.
+- Persistent recent-project list, read-only project integrity report and missing-source relinking are implemented.
 - Cooperative cancel controls are implemented for frame extraction, preprocessing, sequence matching and exports; safe shutdown waits for cancellation to reach a frame/progress boundary.
 
 ### Map workspace
@@ -50,13 +50,13 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Large-area graph simplification and spatial indexing.
 
 ### Matching and temporal quality
-- Multi-scale contour and skeleton terms are implemented; connectivity-aware/global selection remains.
+- Multi-scale contour and skeleton terms are implemented; connectivity-aware/global selection and optical-flow-assisted temporal stabilization remain.
 - Add geographic control-point registration so map geometry and target image share an explicit WGS84 coordinate transform.
 - Optical-flow-assisted temporal consistency and global sequence optimization.
 - Tune against real sample footage and visually inspect outputs.
 
 ### Timeline, preview and effects
-- Editable clip/frame timing, trim, transitions, fade, glow and keyframed effects.
+- In/Out trim is implemented; editable per-frame durations, transitions, overlays, glow and keyframed effects remain.
 - Better preview scaling and playback controls, including speed and loop options.
 - More responsive progress reporting for encoding and long jobs.
 
