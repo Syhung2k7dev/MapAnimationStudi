@@ -195,8 +195,9 @@ def match_road_graph_to_mask(
         ))
     multi_scale_distance = (distance_to_contour + multi_scale_maps[0] + multi_scale_maps[1]) / 3.0
     # Morphological skeletonization provides a centerline alignment signal.
-    skeleton_width = min(width, 512)
-    skeleton_height = min(height, 512)
+    skeleton_scale = min(1.0, 512.0 / max(width, height))
+    skeleton_width = max(1, round(width * skeleton_scale))
+    skeleton_height = max(1, round(height * skeleton_scale))
     skeleton_source = cv2.resize(
         mask, (skeleton_width, skeleton_height), interpolation=cv2.INTER_AREA
     )
