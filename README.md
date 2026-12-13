@@ -1,21 +1,22 @@
 # Map Animation Studio
 
-Desktop application for transforming video into animations rendered from real-world road networks.
+Windows desktop application for transforming video into animations rendered from real-world road networks.
 
-## Status
+## Current implementation status
 
-The initial desktop foundation and the first reusable video-processing layer are implemented on the `develop` branch:
-- PySide6 desktop shell and project create/open flows.
-- Versioned JSON project manifest and application directories.
-- Video metadata inspection with OpenCV.
-- Configurable sequential frame extraction with FPS sampling, aspect-ratio-preserving resize, progress/cancellation callbacks, and extraction metadata.
-- Classical image preprocessing: grayscale, Otsu/fixed/adaptive foreground masks, contours, and normalized distance transforms.
-- Optional OSMnx road-graph acquisition from validated WGS84 bounds, GraphML persistence, and download provenance metadata.
-- Projected road-graph rasterization into a matching-ready monochrome image, with edge-ID and projection metadata.
-- Desktop workflow to load a GraphML road graph into a project and display its raster preview.
-- Hybrid rendering direction: road drawing + road density.
+The `develop` branch contains an end-to-end first-pass pipeline for video preprocessing, OpenStreetMap road acquisition, hybrid road matching, temporal sequence matching, and MP4 export.
 
-OSM graph acquisition, map workspace, road-to-image matching, animation, preview, and final export are not implemented yet. See [the roadmap](docs/ROADMAP.md) for phase status.
+Implemented:
+- PySide6 desktop shell with project create/open and versioned JSON persistence.
+- Video metadata inspection, sequential frame extraction, and preprocessing into grayscale, masks, contours, and distance maps.
+- Qt worker-thread execution for long-running frame extraction, preprocessing, OSM downloads, sequence matching, and MP4 export.
+- OSMnx road graph download from user-entered WGS84 bounds, GraphML persistence, attribution metadata, graph loading, and static road raster preview.
+- Hybrid edge matching using contour proximity and target grayscale intensity.
+- Sequence matching with cached sparse road pixel indices, previous-frame edge continuity, histogram scene-cut detection/reset, per-frame output images, and a sequence manifest.
+- Timeline duration reconstruction from extracted frame timestamps.
+- MP4/H.264 export through the FFmpeg executable, with configurable output FPS and dimensions.
+
+This is an early functional pipeline, not a finished polished product. Interactive map editing, advanced matching and optical-flow stabilization, clip/effect editing, preview playback controls, GIF/PNG export, robust cancellation/recovery, and Windows packaging remain in the roadmap. The code has been committed to GitHub but has not been verified by running the application on a Windows machine in this session.
 
 ## Technology
 
@@ -24,25 +25,30 @@ OSM graph acquisition, map workspace, road-to-image matching, animation, preview
 - OpenCV and NumPy
 - NetworkX
 - OSMnx / GeoPandas / Shapely (optional geospatial dependencies)
-- FFmpeg for final encoding
+- FFmpeg executable for MP4 encoding
+
+The core video pipeline uses classical computer vision; no AI model or API key is required.
 
 ## Run on Windows
 
-    py -3.11 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
-    python -m pip install --upgrade pip
-    pip install -e .
-    python main.py
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[geo]"
+python main.py
+```
 
-Install geospatial dependencies with: `pip install -e ".[geo]"`. FFmpeg must be installed separately and available on PATH.
+Install FFmpeg separately and ensure `ffmpeg.exe` is available on PATH before exporting MP4.
 
-## Video processing modules
+## Main workflow
 
-See [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) for extraction and preprocessing examples. The modules can be used independently:
-
-- `map_animation_studio.video.frame_extractor.extract_frames`
-- `map_animation_studio.video.preprocessing.preprocess_frame`
-- `map_animation_studio.video.preprocessing.process_frame_file`
+1. Create or open a project.
+2. Import a source video.
+3. Extract frames and preprocess them.
+4. Download a road graph by entering `north,south,east,west` WGS84 bounds, or load an existing GraphML file.
+5. Run **Match frame sequence**.
+6. Choose **Export MP4**.
 
 ## Project documentation
 
