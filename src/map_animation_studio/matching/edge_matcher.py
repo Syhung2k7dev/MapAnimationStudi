@@ -179,7 +179,9 @@ def match_road_graph_to_mask(
         proximity = float(
             np.exp(-distance_to_contour[pixels] / config.contour_tolerance_px).mean()
         )
-        density = float(gray[pixels].mean() / 255.0)
+        # Foreground occupancy is a more stable signal than raw brightness:
+        # the source grayscale is affected by exposure and scene lighting.
+        density = float(mask.reshape(-1)[pixels].mean() / 255.0)
         score = (
             config.road_drawing_weight * proximity
             + config.road_density_weight * density
@@ -219,7 +221,7 @@ def match_road_graph_to_mask(
         for item in selected
     ]
     metadata = {
-        "algorithm": "hybrid-greedy-v2",
+        "algorithm": "hybrid-greedy-v3-foreground-density",
         "input_width": width,
         "input_height": height,
         "candidate_edges": len(candidates),
