@@ -40,8 +40,8 @@ The project is organized into 12 major phases. Status reflects code present in t
 ## Remaining work
 
 ### Desktop and project workflow
-- Dedicated project settings dialog for extraction, preprocessing, matching, timeline and export parameters.
-- Recent-project list, project validation, missing-source relinking, and clear recovery reporting.
+- Recent-project list and a dedicated project integrity report for missing source video, graph, frame, and result files.
+- User-facing task cancellation and safe shutdown while a job is running.
 - User-facing task cancellation and safe shutdown while a job is running.
 
 ### Map workspace
