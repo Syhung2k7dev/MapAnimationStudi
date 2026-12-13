@@ -32,14 +32,15 @@ The project is organized into 12 major phases. Status reflects code currently pr
 - Initial hybrid greedy matcher scores road drawing/contour proximity, target intensity, and optional previous-frame preference; saves selected edge IDs and score metadata.
 - Desktop UI can run the baseline matcher against a selected preprocessed mask.
 - Sequence matching now prepares projected road edges once per run as sparse pixel-index arrays, applies previous-frame edge continuity, detects scene cuts with grayscale histograms, resets temporal state when needed, and saves a sequence manifest.
-- Timeline durations are reconstructed from sampled frame timestamps; desktop MP4 export uses FFmpeg H.264 encoding with configurable output dimensions and FPS.
+- Timeline durations are reconstructed from sampled frame timestamps; a frame-slider/play-pause preview displays matched frames.
+- Desktop MP4 export uses FFmpeg H.264 encoding with configurable output dimensions and FPS.
 - Qt worker-thread integration for frame extraction and preprocessing with progress reporting.
 - Desktop OSM graph download using user-entered WGS84 bounds and selectable network type, persisted in the project.
 - Architecture, algorithm, licensing, and video-pipeline documentation.
 
 ## Remaining in current phases
 
-- GUI: interactive map workspace, project settings, timeline navigation, and preview playback controls.
+- GUI: interactive map workspace and project settings; basic sequence timeline slider and playback preview are implemented.
 - Video: configurable extraction/preprocessing settings and validation across representative codecs and footage.
 - Map: viewport selection, crop/registration, road-class styling, and large-area graph handling.
 - Matching: viewport-aware candidate filtering, better tonal/density scoring, and more robust optimization.
