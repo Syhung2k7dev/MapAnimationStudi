@@ -1,9 +1,10 @@
+import json
 import logging
 from pathlib import Path
 
 import cv2
 
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt, QThread, QTimer
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QProgressDialog,
+    QSlider,
     QStatusBar,
     QVBoxLayout,
     QWidget,
@@ -65,6 +67,10 @@ class MainWindow(QMainWindow):
         self._job_thread = None
         self._job_worker = None
         self._job_dialog = None
+        self.preview_paths: list[Path] = []
+        self.preview_timer = QTimer(self)
+        self.preview_timer.timeout.connect(self._advance_preview)
+        self.preview_fps = 5.0
         self.setWindowTitle("Map Animation Studio")
         self.resize(1280, 820)
         self._build_ui()
@@ -123,6 +129,18 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.project_label)
         layout.addWidget(self.video_label)
+        preview_controls = QHBoxLayout()
+        self.preview_button = QPushButton("Play preview")
+        self.preview_button.setEnabled(False)
+        self.preview_button.clicked.connect(self.toggle_preview)
+        self.timeline_slider = QSlider(Qt.Orientation.Horizontal)
+        self.timeline_slider.setEnabled(False)
+        self.timeline_slider.valueChanged.connect(self._show_preview_frame)
+        self.timeline_label = QLabel("No matched sequence")
+        preview_controls.addWidget(self.preview_button)
+        preview_controls.addWidget(self.timeline_slider, 1)
+        preview_controls.addWidget(self.timeline_label)
+        layout.addLayout(preview_controls)
         layout.addWidget(self.map_label, 1)
         self.setCentralWidget(central)
         self.setStatusBar(QStatusBar(self))
@@ -500,6 +518,7 @@ class MainWindow(QMainWindow):
             )
 
         def completed(summary):
+            self._load_sequence_preview(Path(summary.manifest_path))
             self.statusBar().showMessage(
                 f"Sequence matching complete · {summary.frame_count:,} frames"
             )
@@ -511,6 +530,62 @@ class MainWindow(QMainWindow):
 
         self._start_background_job("Matching video frame sequence…", operation, completed)
 
+
+
+    def _load_sequence_preview(self, manifest_path: Path) -> None:
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            records = manifest.get("frames", [])
+            paths = [
+                manifest_path.parent / record["output_image"]
+                for record in records
+                if record.get("output_image")
+            ]
+            paths = [path for path in paths if path.is_file()]
+            if not paths:
+                raise ValueError("No matched preview images were found")
+            self.preview_paths = paths
+            self.preview_fps = max(0.1, float(manifest.get("input_fps", 5.0)))
+            self.timeline_slider.blockSignals(True)
+            self.timeline_slider.setRange(0, len(paths) - 1)
+            self.timeline_slider.setValue(0)
+            self.timeline_slider.blockSignals(False)
+            self.timeline_slider.setEnabled(True)
+            self.preview_button.setEnabled(True)
+            self.preview_button.setText("Play preview")
+            self.preview_timer.stop()
+            self._show_preview_frame(0)
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            logger.exception("Could not load sequence preview")
+            QMessageBox.warning(self, "Preview unavailable", str(exc))
+
+    def _show_preview_frame(self, index: int) -> None:
+        if not self.preview_paths:
+            return
+        index = max(0, min(index, len(self.preview_paths) - 1))
+        pixmap = QPixmap(str(self.preview_paths[index]))
+        if not pixmap.isNull():
+            self.map_label.setPixmap(pixmap)
+            self.timeline_label.setText(f"{index + 1} / {len(self.preview_paths)}")
+
+    def _advance_preview(self) -> None:
+        if not self.preview_paths:
+            self.preview_timer.stop()
+            return
+        next_index = self.timeline_slider.value() + 1
+        if next_index >= len(self.preview_paths):
+            next_index = 0
+        self.timeline_slider.setValue(next_index)
+
+    def toggle_preview(self) -> None:
+        if not self.preview_paths:
+            return
+        if self.preview_timer.isActive():
+            self.preview_timer.stop()
+            self.preview_button.setText("Play preview")
+        else:
+            self.preview_timer.start(max(1, round(1000 / self.preview_fps)))
+            self.preview_button.setText("Pause preview")
 
     def export_mp4(self) -> None:
         if self.project_data is None or self.project_folder is None:
