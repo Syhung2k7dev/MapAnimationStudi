@@ -155,23 +155,35 @@ def save_road_graph(
 
 
 def load_road_graph(path: Path) -> Any:
-    """Load a previously saved GraphML road graph or an .osm XML export."""
+    """Load a previously saved GraphML road graph or an .osm XML/PBF export."""
     path = path.expanduser().resolve()
     if not path.is_file():
         raise MapDataError(f"Graph file does not exist: {path}")
     ox = _load_osmnx()
     suffix = path.suffix.lower()
+    logger.info("Loading road graph from %s", path)
     try:
         if suffix == ".graphml":
             graph = ox.load_graphml(filepath=path)
         elif suffix in {".osm", ".xml"}:
             # graph_from_xml reads OSM XML exports (e.g. from openstreetmap.org export).
             graph = ox.graph_from_xml(path, simplify=True, retain_all=False)
+        elif suffix == ".pbf":
+            graph_from_pbf = getattr(ox, "graph_from_pbf", None) or getattr(ox.graph, "graph_from_pbf", None)
+            if graph_from_pbf is None:
+                raise MapDataError(
+                    "This OSMnx version does not support .pbf loading. Install pyosmium or convert to .graphml/.osm."
+                )
+            graph = graph_from_pbf(path, simplify=True, retain_all=False)
         else:
             # Try GraphML first for unknown extensions.
             graph = ox.load_graphml(filepath=path)
+    except MapDataError:
+        raise
     except Exception as exc:
+        logger.exception("Could not load road graph")
         raise MapDataError(f"Could not load road graph: {exc}") from exc
     if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
         raise MapDataError("Saved graph contains no usable road edges")
+    logger.info("Loaded road graph: nodes=%s edges=%s", graph.number_of_nodes(), graph.number_of_edges())
     return graph

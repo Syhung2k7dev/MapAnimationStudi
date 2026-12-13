@@ -697,7 +697,7 @@ print(json.dumps({'nodes': metadata.get('nodes'), 'edges': metadata.get('edges')
             return
         filename, _ = QFileDialog.getOpenFileName(
             self, "Load OpenStreetMap graph", str(self.project_folder / "map"),
-            "Road graph files (*.graphml *.osm *.xml);;GraphML files (*.graphml);;OSM XML files (*.osm *.xml);;All files (*.*)",
+            "Road graph files (*.graphml *.osm *.xml *.pbf);;GraphML files (*.graphml);;OSM XML files (*.osm *.xml);;OSM PBF files (*.pbf);;All files (*.*)",
         )
         if not filename:
             return
