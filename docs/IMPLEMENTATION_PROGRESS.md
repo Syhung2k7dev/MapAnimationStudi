@@ -66,3 +66,10 @@ No Windows runtime or visual-quality validation is claimed by this log. The code
 - python -m compileall -q src/map_animation_studio passed.
 - Smoke-tested registration transform computation/warp and cache helpers via Python scripts.
 - No Windows GUI runtime/manual visual validation performed in this environment.
+
+## Increment: matching connectivity/highway priority, cache prune, validation checksum
+
+- Matching: added highway tag capture + configurable highway priority weight and connectivity bonus (prefer edges connected to selected network) in dge_matcher.py; config/manifest wired.
+- Cache policy: added prune_directory() (age/size policy) and Prune cache UI action (default: >30 days or >2GB global cache).
+- Validation: source SHA-256 stored on import/relink and checked by integrity report; missing/changed/invalid states surfaced. Basic GraphML file checks added.
+- Checks: python -m compileall -q src/map_animation_studio passed after changes.

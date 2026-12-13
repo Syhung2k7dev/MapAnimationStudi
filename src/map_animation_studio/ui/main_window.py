@@ -32,7 +32,7 @@ from map_animation_studio.render.ffmpeg_encoder import encode_sequence
 from map_animation_studio.render.image_exporter import (
     export_gif, export_png_sequence,
 )
-from map_animation_studio.core.cache import clear_directory_contents, directory_size_bytes, format_bytes
+from map_animation_studio.core.cache import clear_directory_contents, directory_size_bytes, format_bytes, prune_directory
 from map_animation_studio.core.config import CACHE_DIR, ensure_app_dirs
 from map_animation_studio.core.recent_projects import add_recent_project, load_recent_projects
 from map_animation_studio.map.osm_provider import (
@@ -212,6 +212,7 @@ class MainWindow(QMainWindow):
             ("Export GIF", self.export_gif),
             ("Export PNG sequence", self.export_png_sequence),
             ("Clear cache", self.clear_cache),
+            ("Prune cache", self.prune_cache),
         ):
             action = QAction(title, self)
             action.triggered.connect(callback)
@@ -390,6 +391,8 @@ class MainWindow(QMainWindow):
             if source_path != destination.resolve():
                 shutil.copy2(source_path, destination)
             self.project_data["source_video"] = str(destination.relative_to(self.project_folder))
+            from map_animation_studio.core.cache import file_fingerprint
+            self.project_data["source_video_sha256"] = file_fingerprint(destination)
             self.project_data["video"] = {
                 key: info[key] for key in ("fps", "width", "height", "duration_seconds")
             }
@@ -417,6 +420,8 @@ class MainWindow(QMainWindow):
             if source_path != project_source.resolve():
                 shutil.copy2(source_path, project_source)
             self.project_data["source_video"] = str(project_source.relative_to(self.project_folder))
+            from map_animation_studio.core.cache import file_fingerprint
+            self.project_data["source_video_sha256"] = file_fingerprint(project_source)
             self.project_data["video"] = {
                 key: info[key] for key in ("fps", "width", "height", "duration_seconds")
             }
@@ -746,6 +751,9 @@ class MainWindow(QMainWindow):
             skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
             optical_flow_weight=float(matching_settings.get("optical_flow_weight", 0.10)),
             registration=self.project_data.get("registration"),
+            connectivity_weight=float(matching_settings.get("connectivity_weight", 0.08)),
+            highway_priority_weight=float(matching_settings.get("highway_priority_weight", 0.05)),
+            preferred_highways=tuple(matching_settings.get("preferred_highways", []) or []),
         )
 
         def operation(progress):
@@ -800,6 +808,9 @@ class MainWindow(QMainWindow):
             skeleton_weight=float(matching_settings.get("skeleton_weight", 0.10)),
             optical_flow_weight=float(matching_settings.get("optical_flow_weight", 0.10)),
             registration=self.project_data.get("registration"),
+            connectivity_weight=float(matching_settings.get("connectivity_weight", 0.08)),
+            highway_priority_weight=float(matching_settings.get("highway_priority_weight", 0.05)),
+            preferred_highways=tuple(matching_settings.get("preferred_highways", []) or []),
         )
         sequence_config = SequenceMatchingConfig(
             matching=matching_config,
@@ -1134,6 +1145,18 @@ class MainWindow(QMainWindow):
             freed += f
         self._clear_preview()
         self.statusBar().showMessage(f"Cache cleared: {removed} items, {format_bytes(freed)} freed.")
+
+    def prune_cache(self) -> None:
+        # Simple policy: prune global cache files older than 30 days and cap at 2 GB.
+        max_bytes = 2 * 1024 * 1024 * 1024
+        max_age_days = 30
+        before = directory_size_bytes(CACHE_DIR)
+        removed, freed = prune_directory(CACHE_DIR, max_total_bytes=max_bytes, max_age_days=max_age_days)
+        after = directory_size_bytes(CACHE_DIR)
+        self.statusBar().showMessage(
+            f"Cache pruned: {removed} files removed, {format_bytes(freed)} freed ({format_bytes(before)} -> {format_bytes(after)}). "
+            f"Policy: >{max_age_days} days or total > {format_bytes(max_bytes)}."
+        )
 
     def closeEvent(self, event) -> None:
         if self._job_thread is not None:

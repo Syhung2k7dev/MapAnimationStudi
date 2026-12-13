@@ -31,6 +31,9 @@ class MatchingConfig:
     skeleton_weight: float = 0.10
     optical_flow_weight: float = 0.10
     registration: dict[str, Any] | None = None
+    connectivity_weight: float = 0.08
+    highway_priority_weight: float = 0.05
+    preferred_highways: tuple[str, ...] = ()
 
     def validate(self) -> None:
         if self.road_drawing_weight < 0 or self.road_density_weight < 0:
@@ -54,6 +57,9 @@ class PreparedRoadEdge:
     pixel_indices: np.ndarray
     image_shape: tuple[int, int]
     bounds: tuple[int, int, int, int]
+    u: str = ""
+    v: str = ""
+    highway: str = ""
 
 
 @dataclass
@@ -148,8 +154,14 @@ def prepare_road_edges(
         if len(xs):
             pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
             bounds = (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+            u = str(edge_id[0]) if isinstance(edge_id, tuple) and len(edge_id) > 0 else ""
+            v = str(edge_id[1]) if isinstance(edge_id, tuple) and len(edge_id) > 1 else ""
+            highway = row.get("highway", "") if hasattr(row, "get") else ""
+            if isinstance(highway, list):
+                highway = str(highway[0]) if highway else ""
             prepared.append(PreparedRoadEdge(
-                _edge_key(edge_id), pixel_indices, (height, width), bounds
+                _edge_key(edge_id), pixel_indices, (height, width), bounds,
+                u=u, v=v, highway=str(highway or ""),
             ))
     if not prepared:
         raise MatchingError("Road graph has no rasterizable edges")
@@ -253,11 +265,18 @@ def match_road_graph_to_mask(
     culled_edges = 0
     weight_sum = (config.road_drawing_weight + config.road_density_weight
                   + config.multi_scale_weight + config.skeleton_weight
-                  + config.optical_flow_weight)
+                  + config.optical_flow_weight
+                  + config.highway_priority_weight)
     motion_flat = (
         np.where(previous_motion_mask > 0, 255, 0).astype(np.uint8).reshape(-1)
         if previous_motion_mask is not None else None
     )
+    preferred = {str(v).strip().lower() for v in config.preferred_highways if str(v).strip()}
+    major_highways = {
+        "motorway", "trunk", "primary", "secondary", "tertiary",
+        "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+        "residential", "living_street", "unclassified",
+    }
     for edge in prepared_edges:
         left, top, right, bottom = edge.bounds
         if (
@@ -280,13 +299,19 @@ def match_road_graph_to_mask(
         # Foreground occupancy is a more stable signal than raw brightness:
         # the source grayscale is affected by exposure and scene lighting.
         density = float(mask.reshape(-1)[pixels].mean() / 255.0)
+        highway_name = str(edge.highway or "").lower()
+        if preferred:
+            highway_priority = 1.0 if highway_name in preferred else 0.0
+        else:
+            highway_priority = 1.0 if highway_name in major_highways else (0.5 if highway_name else 0.3)
         score = (
             config.road_drawing_weight * proximity
             + config.road_density_weight * density
             + config.multi_scale_weight * multi_scale
             + config.skeleton_weight * skeleton_score
+            + config.highway_priority_weight * highway_priority
             + (config.optical_flow_weight * motion_score if motion_flat is not None else 0.0)
-        ) / weight_sum
+        ) / max(weight_sum, 1e-9)
         if previous_edge_ids and edge.edge_id in previous_edge_ids:
             score = min(1.0, score + config.temporal_coherence * 0.1)
         candidates.append({
@@ -297,15 +322,39 @@ def match_road_graph_to_mask(
             "multi_scale": multi_scale,
             "skeleton": skeleton_score,
             "motion": motion_score,
+            "highway": highway_name,
+            "highway_priority": highway_priority,
+            "u": edge.u,
+            "v": edge.v,
             "pixels": edge.pixel_indices,
         })
 
     candidates.sort(key=lambda item: (-item["score"], item["id"]))
+    considered_candidates = len(candidates)
     selected: list[dict[str, Any]] = []
     output = np.zeros(height * width, dtype=np.uint8)
-    for candidate in candidates:
-        if len(selected) >= config.max_edges or candidate["score"] < config.min_score:
+    selected_nodes: set[str] = set()
+    remaining = list(candidates)
+    while remaining and len(selected) < config.max_edges:
+        best_index = None
+        best_value = None
+        # Evaluate a limited window so connectivity can influence near-ties.
+        window = remaining[:250]
+        for index, candidate in enumerate(window):
+            if candidate["score"] < config.min_score:
+                continue
+            connectivity = 0.0
+            if config.connectivity_weight > 0 and selected_nodes:
+                if candidate.get("u") in selected_nodes or candidate.get("v") in selected_nodes:
+                    connectivity = 1.0
+            adjusted = candidate["score"] + (config.connectivity_weight * connectivity)
+            if best_value is None or adjusted > best_value:
+                best_value = adjusted
+                best_index = index
+        if best_index is None:
+            # No candidate met min_score in the window; stop.
             break
+        candidate = remaining.pop(best_index)
         pixels = candidate["pixels"]
         new_pixels = int(np.count_nonzero(output[pixels] == 0))
         total_pixels = max(1, len(pixels))
@@ -313,6 +362,10 @@ def match_road_graph_to_mask(
             continue
         output[pixels] = 255
         selected.append(candidate)
+        if candidate.get("u"):
+            selected_nodes.add(str(candidate["u"]))
+        if candidate.get("v"):
+            selected_nodes.add(str(candidate["v"]))
 
     selected_ids = [item["id"] for item in selected]
     score_rows = [
@@ -324,14 +377,16 @@ def match_road_graph_to_mask(
             "multi_scale_score": item["multi_scale"],
             "skeleton_score": item["skeleton"],
             "optical_flow_score": item["motion"],
+            "highway": item.get("highway", ""),
+            "highway_priority": item.get("highway_priority", 0.0),
         }
         for item in selected
     ]
     metadata = {
-        "algorithm": "hybrid-greedy-v5-flow-multiscale-skeleton",
+        "algorithm": "hybrid-greedy-v6-connectivity-highway",
         "input_width": width,
         "input_height": height,
-        "candidate_edges": len(candidates),
+        "candidate_edges": considered_candidates,
         "spatially_culled_edges": culled_edges,
         "selected_edges": len(selected),
         "config": asdict(config),

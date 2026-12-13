@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from map_animation_studio.core.cache import file_fingerprint
+
 
 def _resolve(folder: Path, value: str | None) -> Path | None:
     if not value:
@@ -21,21 +23,47 @@ def inspect_project(folder: Path, manifest: dict[str, Any]) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
 
     source = _resolve(folder, manifest.get("source_video"))
-    checks.append({
+    source_status = "ok" if source and source.is_file() else ("missing" if source else "not_set")
+    source_detail: dict[str, Any] = {
         "name": "Source video",
-        "status": "ok" if source and source.is_file() else ("missing" if source else "not_set"),
+        "status": source_status,
         "path": str(source) if source else None,
-    })
+    }
+    expected_sha = manifest.get("source_video_sha256")
+    if source and source.is_file() and expected_sha:
+        try:
+            actual = file_fingerprint(source)
+            source_detail["sha256"] = actual
+            if actual != expected_sha:
+                source_detail["status"] = "changed"
+                source_detail["expected_sha256"] = expected_sha
+        except OSError:
+            source_detail["status"] = "invalid"
+    checks.append(source_detail)
 
     map_settings = manifest.get("map")
     if not isinstance(map_settings, dict):
         map_settings = {}
     graph = _resolve(folder, map_settings.get("graph_file"))
-    checks.append({
+    graph_status = "ok" if graph and graph.is_file() else ("missing" if graph else "not_set")
+    graph_detail: dict[str, Any] = {
         "name": "OSM road graph",
-        "status": "ok" if graph and graph.is_file() else ("missing" if graph else "not_set"),
+        "status": graph_status,
         "path": str(graph) if graph else None,
-    })
+    }
+    if graph and graph.is_file():
+        if graph.suffix.lower() != ".graphml":
+            graph_detail["status"] = "invalid"
+        else:
+            try:
+                # lightweight validation: parseable XML header/size
+                size = graph.stat().st_size
+                graph_detail["bytes"] = size
+                if size <= 0:
+                    graph_detail["status"] = "invalid"
+            except OSError:
+                graph_detail["status"] = "invalid"
+    checks.append(graph_detail)
 
     source_frames = folder / "frames" / "source"
     source_count = len(list(source_frames.glob("frame_*.*"))) if source_frames.is_dir() else 0

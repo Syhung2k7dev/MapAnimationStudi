@@ -95,3 +95,55 @@ def clear_directory_contents(path: Path, *, keep_root: bool = True) -> tuple[int
         except OSError:
             pass
     return removed, freed
+
+
+def prune_directory(
+    path: Path,
+    *,
+    max_total_bytes: int | None = None,
+    max_age_days: int | None = None,
+) -> tuple[int, int]:
+    """Prune cache files by age/size. Oldest files removed first. Returns (removed, freed)."""
+    import time
+
+    if not path.exists():
+        return 0, 0
+    files: list[tuple[float, Path, int]] = []
+    for root, _, names in os.walk(path):
+        root_path = Path(root)
+        for name in names:
+            file_path = root_path / name
+            try:
+                stat = file_path.stat()
+            except OSError:
+                continue
+            files.append((stat.st_mtime, file_path, stat.st_size))
+    files.sort(key=lambda item: item[0])  # oldest first
+    now = time.time()
+    removed = 0
+    freed = 0
+    total = sum(size for _, _, size in files)
+    for mtime, file_path, size in files:
+        too_old = max_age_days is not None and (now - mtime) > max_age_days * 86400
+        too_big = max_total_bytes is not None and total > max_total_bytes
+        if not too_old and not too_big:
+            continue
+        try:
+            file_path.unlink()
+            removed += 1
+            freed += size
+            total -= size
+        except OSError:
+            continue
+    # remove empty dirs
+    for root, dirs, names in os.walk(path, topdown=False):
+        if names or dirs:
+            continue
+        root_path = Path(root)
+        if root_path == path:
+            continue
+        try:
+            root_path.rmdir()
+        except OSError:
+            pass
+    return removed, freed
