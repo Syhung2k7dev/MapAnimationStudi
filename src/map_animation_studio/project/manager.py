@@ -1,4 +1,5 @@
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -40,19 +41,21 @@ def save_project(folder: Path, manifest: dict[str, Any]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     manifest["updated_at"] = datetime.now(timezone.utc).isoformat()
     temporary = folder / (PROJECT_FILE + ".tmp")
+    primary = folder / PROJECT_FILE
+    backup = folder / (PROJECT_FILE + ".bak")
     try:
         temporary.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-        temporary.replace(folder / PROJECT_FILE)
+        if primary.is_file():
+            shutil.copy2(primary, backup)
+        temporary.replace(primary)
     except OSError as exc:
         raise ProjectError(f"Could not save project: {exc}") from exc
 
 
 def load_project(folder: Path) -> dict[str, Any]:
-    path = folder.expanduser().resolve() / PROJECT_FILE
-    try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ProjectError(f"Could not load project at {path}: {exc}") from exc
-    if manifest.get("schema_version") != PROJECT_VERSION:
-        raise ProjectError(f"Unsupported project schema version: {manifest.get('schema_version')}")
+    from map_animation_studio.project.recovery import recover_project_manifest
+
+    manifest, recovered = recover_project_manifest(folder)
+    if recovered:
+        manifest["_recovered_from_backup"] = True
     return manifest
