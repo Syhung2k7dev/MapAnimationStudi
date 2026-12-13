@@ -20,7 +20,6 @@ Implemented:
 - Shared brightness, contrast, gamma, inversion and fade effects applied at export.
 - MP4/H.264 export through FFmpeg with machine-readable progress reporting.
 - GIF export with per-frame timing and PNG sequence export with timing metadata; both report per-frame progress.
-- Shared brightness, contrast, gamma, inversion, and fade-in/fade-out effects applied consistently across MP4, GIF, and PNG exports.
 - Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
 - Project settings dialog for sampling, preprocessing, matching, temporal behavior, and output dimensions/quality.
 - Read-only project integrity report for source, graph, extracted frames, processed masks, and matched sequence outputs.
@@ -28,7 +27,7 @@ Implemented:
 - Imported/relinked source videos are copied into the project and referenced by relative path.
 - Windows PyInstaller build specification and PowerShell build script.
 
-This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Geographic control-point registration, connectivity-aware global matching, optical-flow stabilization, per-frame timing edits, transitions, overlays, glow, keyframed effects, cache maintenance, and clean-machine packaging verification remain open work.
+This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Geographic control-point registration, connectivity-aware global matching, global temporal optimization beyond the local optical-flow prior, per-frame timing edits, transitions, overlays, glow, keyframed effects, cache maintenance, and clean-machine packaging verification remain open work.
 
 ## Technology
 
