@@ -1,8 +1,8 @@
 # Hybrid road-to-mask matching
 
-The first deterministic matching baseline lives in `matching.edge_matcher`.
+The deterministic Hybrid matching engine lives in `matching.edge_matcher`. Road geometries are projected and rasterized once into sparse pixel-index arrays; a sequence run reuses this prepared representation across frames.
 
-For each projected OSM edge, the matcher draws a temporary edge mask in the target image coordinate system and computes:
+For each projected OSM edge, the matcher stores its rasterized pixel positions in the target image coordinate system and computes:
 - **Road drawing score:** mean exponential proximity to the target mask contour, controlled by `contour_tolerance_px`.
 - **Road density score:** mean target grayscale intensity along the edge. If no grayscale image is supplied, the binary target mask is used.
 - **Temporal bonus:** an optional small score bonus for edge IDs selected in the previous frame.
@@ -32,7 +32,7 @@ The desktop app exposes this baseline through **Match target mask** after a road
 ## Limitations and next algorithm work
 
 - This is an initial heuristic, not a globally optimal graph selection.
-- Each candidate edge is rasterized independently; large networks may be slow and should be spatially filtered/cached.
+- The current full-extent projection still needs viewport filtering for very large networks; sparse pixel arrays reduce memory compared with storing one full image per edge.
 - The density term currently samples target grayscale values; neighborhood density fields and explicit tonal quantization remain future improvements.
-- Temporal support currently accepts previous edge IDs but the GUI does not yet run a sequence or preserve temporal state.
+- Sequence matching now reuses prepared edges, applies previous-frame edge-ID continuity, detects histogram scene cuts, and resets continuity when configured. Optical-flow tracking and global temporal optimization remain future work.
 - The matcher expects the target mask and graph raster extent to correspond; automatic map crop/registration is not yet implemented.
