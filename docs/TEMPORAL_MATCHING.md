@@ -5,7 +5,7 @@ The sequence runner matches the preprocessed video masks in filename order and k
 ## Pipeline
 
 1. Load all `*_mask.png` files from `frames/processed`.
-2. Project the OSM graph and rasterize its edge geometries once for the frame dimensions.
+2. Project the OSM graph and rasterize its edge geometries once for the frame dimensions. Prepared roads are stored as sparse pixel-index arrays rather than one full-size bitmap per edge, limiting memory growth.
 3. For each frame, load its matching grayscale image (falling back to the mask if absent).
 4. Compare 32-bin grayscale histograms against the previous frame.
 5. If the normalized scene difference reaches `scene_cut_threshold`, clear the previous edge selection when scene-cut resets are enabled.
