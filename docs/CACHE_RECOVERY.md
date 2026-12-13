@@ -29,8 +29,7 @@ The application copies imported/relinked source video into the project source fo
 
 ## Remaining reliability work
 
-- Add a cache size limit and cleanup controls.
 - Resume an interrupted run from a partially completed sequence manifest, not only reuse complete prior frame outputs.
 - Add cancellation tokens and safe partial-output cleanup.
 - Add project integrity scanning for missing referenced files.
-- Add optional cache size limits and cleanup controls.
+- Add cache size limits and cleanup controls.
