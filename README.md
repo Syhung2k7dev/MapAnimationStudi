@@ -7,7 +7,7 @@ Windows desktop application for transforming video into animations drawn from re
 The develop branch now contains a first usable end-to-end workflow: import video, extract and preprocess frames, obtain an OpenStreetMap road graph, match roads to a frame sequence, preview the result, and export MP4, GIF, or PNG frames.
 
 Implemented:
-- PySide6 desktop application with project create/open, JSON persistence, automatic manifest backup, and backup recovery.
+- PySide6 desktop application with project create/open, editable per-project processing/export settings, JSON persistence, automatic manifest backup, and backup recovery.
 - Video metadata inspection and sequential frame extraction with source timestamps.
 - Classical OpenCV preprocessing: grayscale, threshold masks, contours, and distance maps.
 - SHA-256/configuration-keyed preprocessing cache to skip unchanged frame work.
@@ -18,10 +18,10 @@ Implemented:
 - Timeline frame slider and play/pause preview.
 - MP4/H.264 export through FFmpeg.
 - GIF export with per-frame timing and PNG sequence export with timing metadata.
-- Qt background workers for long-running extraction, preprocessing, map download, matching, and export.
+- Qt background workers for long-running extraction, preprocessing, map download, matching, and export; worker callbacks are marshaled back to GUI-thread slots.
 - Windows PyInstaller build specification and PowerShell build script.
 
-This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Advanced road viewport registration, global temporal optimization/optical-flow stabilization, clip editing and keyframed effects, robust job cancellation/resume, and clean-machine packaging verification remain open work.
+This is a working implementation baseline, not a claim that the application has been validated on every Windows machine. Georeferenced road viewport registration, global temporal optimization/optical-flow stabilization, clip editing and keyframed effects, job cancellation/resume, and clean-machine packaging verification remain open work.
 
 ## Technology
 
@@ -77,6 +77,7 @@ The PyInstaller one-folder output is written to dist/MapAnimationStudio. See [Wi
 - [Temporal sequence matching](docs/TEMPORAL_MATCHING.md)
 - [Timeline and MP4 export](docs/EXPORT.md)
 - [GIF and PNG export](docs/IMAGE_EXPORT.md)
+- [Cache and project recovery](docs/CACHE_RECOVERY.md)
 - [Windows packaging](docs/WINDOWS_BUILD.md)
 - [Background jobs](docs/WORKERS.md)
 - [Licensing and attribution](docs/LICENSES.md)
