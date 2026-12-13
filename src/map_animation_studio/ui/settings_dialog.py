@@ -47,7 +47,9 @@ class ProjectSettingsDialog(QDialog):
 
         matching = settings.get("matching", {})
         self.drawing_weight = self._double(matching.get("road_drawing_weight", 0.5), 0.01, 1, 2)
-        self.density_weight = self._double(matching.get("road_density_weight", 0.5), 0.01, 1, 2)
+        self.density_weight = self._double(matching.get("road_density_weight", 0.25), 0.01, 1, 2)
+        self.multiscale_weight = self._double(matching.get("multi_scale_weight", 0.15), 0, 1, 2)
+        self.skeleton_weight = self._double(matching.get("skeleton_weight", 0.10), 0, 1, 2)
         self.contour_tolerance = self._double(matching.get("contour_tolerance_px", 5.0), 1, 50, 1)
         self.max_edges = self._spin(matching.get("max_edges", 5000), 1, 200000)
         self.min_score = self._double(matching.get("min_score", 0.05), 0, 1, 2)
@@ -63,6 +65,8 @@ class ProjectSettingsDialog(QDialog):
         self.rotation = self._double(matching.get("rotation_degrees", 0.0), -180, 180, 1)
         form.addRow("Road drawing weight", self.drawing_weight)
         form.addRow("Foreground density weight", self.density_weight)
+        form.addRow("Multi-scale shape weight", self.multiscale_weight)
+        form.addRow("Skeleton alignment weight", self.skeleton_weight)
         form.addRow("Contour tolerance (px)", self.contour_tolerance)
         form.addRow("Maximum selected edges", self.max_edges)
         form.addRow("Minimum edge score", self.min_score)
@@ -151,6 +155,8 @@ class ProjectSettingsDialog(QDialog):
             "matching": {
                 "road_drawing_weight": self.drawing_weight.value(),
                 "road_density_weight": self.density_weight.value(),
+                "multi_scale_weight": self.multiscale_weight.value(),
+                "skeleton_weight": self.skeleton_weight.value(),
                 "contour_tolerance_px": self.contour_tolerance.value(),
                 "max_edges": self.max_edges.value(),
                 "min_score": self.min_score.value(),
