@@ -45,6 +45,8 @@ def encode_sequence(
     effects: EffectSettings | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    start_frame: int = 0,
+    end_frame: int | None = None,
 ) -> dict[str, Any]:
     """Encode ordered sequence images to MP4 using FFmpeg's concat demuxer."""
     settings = settings or TimelineSettings()
@@ -76,8 +78,14 @@ def encode_sequence(
         timestamp = record.get("timestamp_seconds")
         timestamps.append(None if timestamp is None else float(timestamp))
 
-    fallback_fps = float(manifest.get("input_fps", 5.0))
-    durations = frame_durations(timestamps, fallback_fps)
+    if start_frame < 0 or (end_frame is not None and end_frame < start_frame):
+        raise ExportError("Invalid clip frame range")
+    all_durations = frame_durations(timestamps, float(manifest.get("input_fps", 5.0)))
+    last_frame = len(frame_paths) - 1 if end_frame is None else min(end_frame, len(frame_paths) - 1)
+    if start_frame > last_frame:
+        raise ExportError("Clip start is beyond the available sequence")
+    frame_paths = frame_paths[start_frame:last_frame + 1]
+    durations = all_durations[start_frame:last_frame + 1]
     effects = effects or EffectSettings()
     effects.validate()
     output_duration = sum(durations)
