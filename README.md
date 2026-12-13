@@ -54,6 +54,7 @@ See [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) for extraction and preproce
 - [Map workspace and rasterization](docs/MAP_WORKSPACE.md)
 - [Hybrid matching](docs/MATCHING.md)
 - [Temporal sequence matching](docs/TEMPORAL_MATCHING.md)
+- [Timeline and MP4 export](docs/EXPORT.md)
 - [Background jobs](docs/WORKERS.md)
 - [Licensing and attribution notes](docs/LICENSES.md)
 
