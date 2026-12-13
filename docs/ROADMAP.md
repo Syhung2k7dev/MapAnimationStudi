@@ -50,7 +50,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 - Large-area graph simplification and spatial indexing.
 
 ### Matching and temporal quality
-- Multi-scale contour, skeleton alignment and optical-flow-warped temporal priors are implemented; connectivity-aware/global selection remains.
+- Multi-scale contour, skeleton alignment, foreground-bounds culling and optical-flow-warped temporal priors are implemented; connectivity-aware/global selection remains.
 - Add geographic control-point registration so map geometry and target image share an explicit WGS84 coordinate transform.
 - Global sequence optimization and optical-flow parameter tuning against real footage.
 - Tune against real sample footage and visually inspect outputs.
