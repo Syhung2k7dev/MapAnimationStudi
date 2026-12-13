@@ -19,7 +19,7 @@ GIF export uses the same per-frame durations, an adaptive 256-color palette, and
 5. Review the matched images using the frame slider, play/pause, zoom and pan controls.
 6. Choose Export MP4, Export GIF, or Export PNG sequence.
 
-The Project settings dialog controls output FPS, canvas dimensions, H.264 quality, background color, and GIF dimensions. Export operations run on a Qt worker thread.
+The Project settings dialog controls output FPS, canvas dimensions, H.264 quality, background color, GIF dimensions, brightness, contrast, gamma, inversion, and fade-in/fade-out. These effects are applied consistently by MP4, GIF, and PNG exporters. Export operations run on a Qt worker thread.
 
 ## External FFmpeg requirement
 
@@ -27,7 +27,7 @@ FFmpeg must be installed separately and its executable must be available on PATH
 
 ## Remaining timeline work
 
-- Clip trimming, editable frame durations, transitions, overlays, and keyframed effects.
+- Clip trimming, editable frame durations, transitions, overlays, glow, and keyframed effects.
 - Optical-flow interpolation and stronger temporal stabilization.
 - Frame-level encoder progress and export cancellation.
 - Preview speed control and timeline markers.
