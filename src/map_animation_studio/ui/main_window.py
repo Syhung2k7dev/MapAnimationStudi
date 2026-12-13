@@ -146,9 +146,12 @@ class MainWindow(QMainWindow):
         self.timeline_slider.setEnabled(False)
         self.timeline_slider.valueChanged.connect(self._show_preview_frame)
         self.timeline_label = QLabel("No matched sequence")
+        self.fit_view_button = QPushButton("Fit view")
+        self.fit_view_button.clicked.connect(self.map_label.fit_to_view)
         preview_controls.addWidget(self.preview_button)
         preview_controls.addWidget(self.timeline_slider, 1)
         preview_controls.addWidget(self.timeline_label)
+        preview_controls.addWidget(self.fit_view_button)
         layout.addLayout(preview_controls)
         layout.addWidget(self.map_label, 1)
         self.setCentralWidget(central)
@@ -299,7 +302,7 @@ class MainWindow(QMainWindow):
                 f"{info['frame_count']} frames · copied into project"
             )
             self.statusBar().showMessage("Video copied into project and metadata saved")
-        except (VideoImportError, ProjectError) as exc:
+        except (VideoImportError, OSError, ProjectError) as exc:
             logger.exception("Video import failed")
             QMessageBox.critical(self, "Video import error", str(exc))
 
