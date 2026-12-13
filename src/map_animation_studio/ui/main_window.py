@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -78,7 +79,7 @@ class MainWindow(QMainWindow):
             "padding: 14px; background: #202631; border-radius: 8px; color: #c3cad5;"
         )
         self.map_label = QLabel("Load a saved OSM GraphML file to create a road raster preview.")
-        self.map_label.setAlignment(__import__("PySide6.QtCore", fromlist=["Qt"]).Qt.AlignmentFlag.AlignCenter)
+        self.map_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.map_label.setMinimumSize(640, 360)
         self.map_label.setStyleSheet(
             "padding: 10px; background: #151a22; border: 1px solid #303846; border-radius: 8px;"
