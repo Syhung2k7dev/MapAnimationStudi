@@ -17,7 +17,7 @@ The latest implementation increment expands the first end-to-end workflow beyond
 ### Matching and caching
 - Added a shared normalized viewport transform (crop + rotation) used by both map rasterization and edge preparation, so preview and matcher apply the same framing.
 - Exposed viewport crop fractions and rotation in project settings and included them in matching configuration/cache fingerprints.
-- Upgraded the Hybrid matcher with multi-scale contour distance, morphological skeleton alignment and optional optical-flow-warped previous-road priors; skeletonization uses a bounded working resolution.
+- Upgraded the Hybrid matcher with multi-scale contour distance, morphological skeleton alignment, foreground-bounds culling and optional optical-flow-warped previous-road priors; skeletonization uses a bounded working resolution.
 - Added cooperative cancellation to frame extraction, preprocessing, sequence matching, GIF/PNG export and FFmpeg encoding; completed per-frame cache/output is retained where safe for reruns.
 - Changed the Hybrid density score to foreground-mask occupancy.
 - Added SHA-256/configuration-keyed preprocessing cache.
