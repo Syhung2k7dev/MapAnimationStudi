@@ -874,6 +874,18 @@ class MainWindow(QMainWindow):
 
         self._start_background_job("Writing PNG sequence…", operation, completed)
 
+
+    def closeEvent(self, event) -> None:
+        if self._job_thread is not None:
+            QMessageBox.information(
+                self, "Operation in progress",
+                "Wait for the current background operation to finish before closing the application.",
+            )
+            event.ignore()
+            return
+        self.preview_timer.stop()
+        event.accept()
+
     def _refresh_project(self) -> None:
         if self.project_folder and self.project_data:
             self.project_label.setText(
