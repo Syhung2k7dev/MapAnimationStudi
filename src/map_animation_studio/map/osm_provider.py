@@ -37,7 +37,7 @@ class OSMDownloadConfig:
     simplify: bool = True
     retain_all: bool = False
     truncate_by_edge: bool = False
-    timeout_seconds: int = 180
+    timeout_seconds: int = 60
 
     def validate(self) -> None:
         allowed = {"all", "all_public", "bike", "drive", "drive_service", "walk"}
@@ -68,38 +68,55 @@ def download_road_graph(
     ox = _load_osmnx()
     # OSMnx exposes its request timeout through a package-level setting.
     ox.settings.requests_timeout = config.timeout_seconds
-    logger.info(
-        "Downloading OSM graph: north=%s south=%s east=%s west=%s network=%s timeout=%ss",
-        bounds.north, bounds.south, bounds.east, bounds.west,
-        config.network_type, config.timeout_seconds,
-    )
-    try:
-        # OSMnx 2.x accepts one bbox tuple; 1.x used four positional bounds.
-        parameters = inspect.signature(ox.graph_from_bbox).parameters
-        if "bbox" in parameters:
-            graph = ox.graph_from_bbox(
-                (bounds.west, bounds.south, bounds.east, bounds.north),
-                network_type=config.network_type,
-                simplify=config.simplify,
-                retain_all=config.retain_all,
-                truncate_by_edge=config.truncate_by_edge,
-            )
-        else:
-            graph = ox.graph_from_bbox(
-                bounds.north, bounds.south, bounds.east, bounds.west,
-                network_type=config.network_type,
-                simplify=config.simplify,
-                retain_all=config.retain_all,
-                truncate_by_edge=config.truncate_by_edge,
-            )
-    except Exception as exc:
-        logger.exception("OpenStreetMap download failed")
-        raise MapDataError(f"OpenStreetMap download failed: {exc}") from exc
-
-    if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
-        raise MapDataError("The selected area did not contain a usable road network")
-    logger.info("OSM graph downloaded: nodes=%s edges=%s", graph.number_of_nodes(), graph.number_of_edges())
-    return graph
+    endpoints = [
+        getattr(ox.settings, "overpass_url", None),
+        "https://overpass-api.de/api/interpreter",
+        "https://lz4.overpass-api.de/api/interpreter",
+        "https://z.overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+    ]
+    # keep order but dedupe
+    seen = set()
+    endpoints = [e for e in endpoints if e and not (e in seen or seen.add(e))]
+    last_exc: Exception | None = None
+    for endpoint in endpoints:
+        ox.settings.overpass_url = endpoint
+        logger.info(
+            "Downloading OSM graph: north=%s south=%s east=%s west=%s network=%s timeout=%ss endpoint=%s",
+            bounds.north, bounds.south, bounds.east, bounds.west,
+            config.network_type, config.timeout_seconds, endpoint,
+        )
+        try:
+            # OSMnx 2.x accepts one bbox tuple; 1.x used four positional bounds.
+            parameters = inspect.signature(ox.graph_from_bbox).parameters
+            if "bbox" in parameters:
+                graph = ox.graph_from_bbox(
+                    (bounds.west, bounds.south, bounds.east, bounds.north),
+                    network_type=config.network_type,
+                    simplify=config.simplify,
+                    retain_all=config.retain_all,
+                    truncate_by_edge=config.truncate_by_edge,
+                )
+            else:
+                graph = ox.graph_from_bbox(
+                    bounds.north, bounds.south, bounds.east, bounds.west,
+                    network_type=config.network_type,
+                    simplify=config.simplify,
+                    retain_all=config.retain_all,
+                    truncate_by_edge=config.truncate_by_edge,
+                )
+            if graph.number_of_nodes() == 0 or graph.number_of_edges() == 0:
+                raise MapDataError("The selected area did not contain a usable road network")
+            logger.info("OSM graph downloaded: nodes=%s edges=%s endpoint=%s", graph.number_of_nodes(), graph.number_of_edges(), endpoint)
+            return graph
+        except MapDataError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("OSM download attempt failed via %s: %s", endpoint, exc)
+            continue
+    logger.exception("OpenStreetMap download failed on all endpoints")
+    raise MapDataError(f"OpenStreetMap download failed: {last_exc}") from last_exc
 
 
 def save_road_graph(
