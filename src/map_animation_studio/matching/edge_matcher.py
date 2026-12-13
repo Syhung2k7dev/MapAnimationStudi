@@ -52,6 +52,7 @@ class PreparedRoadEdge:
     edge_id: str
     pixel_indices: np.ndarray
     image_shape: tuple[int, int]
+    bounds: tuple[int, int, int, int]
 
 
 @dataclass
@@ -142,7 +143,10 @@ def prepare_road_edges(
         ys, xs = np.nonzero(edge_canvas)
         if len(xs):
             pixel_indices = (ys.astype(np.int64) * width + xs).astype(np.int32)
-            prepared.append(PreparedRoadEdge(_edge_key(edge_id), pixel_indices, (height, width)))
+            bounds = (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+            prepared.append(PreparedRoadEdge(
+                _edge_key(edge_id), pixel_indices, (height, width), bounds
+            ))
     if not prepared:
         raise MatchingError("Road graph has no rasterizable edges")
     return prepared
@@ -224,7 +228,24 @@ def match_road_graph_to_mask(
         else np.clip(target_gray, 0, 255).astype(np.uint8)
     ).reshape(-1)
 
+    foreground_y, foreground_x = np.nonzero(mask)
+    if not len(foreground_x):
+        blank = np.zeros((height, width), dtype=np.uint8)
+        return MatchResult(blank, [], [], {
+            "algorithm": "hybrid-greedy-v5-flow-multiscale-skeleton",
+            "input_width": width, "input_height": height,
+            "candidate_edges": 0, "selected_edges": 0,
+            "config": asdict(config), "spatially_culled_edges": len(prepared_edges),
+        })
+    padding = max(2, int(np.ceil(config.contour_tolerance_px * 6)))
+    target_bounds = (
+        max(0, int(foreground_x.min()) - padding),
+        max(0, int(foreground_y.min()) - padding),
+        min(width - 1, int(foreground_x.max()) + padding),
+        min(height - 1, int(foreground_y.max()) + padding),
+    )
     candidates: list[dict[str, Any]] = []
+    culled_edges = 0
     weight_sum = (config.road_drawing_weight + config.road_density_weight
                   + config.multi_scale_weight + config.skeleton_weight
                   + (config.optical_flow_weight if previous_motion_mask is not None else 0.0))
@@ -233,6 +254,13 @@ def match_road_graph_to_mask(
         if previous_motion_mask is not None else None
     )
     for edge in prepared_edges:
+        left, top, right, bottom = edge.bounds
+        if (
+            right < target_bounds[0] or bottom < target_bounds[1]
+            or left > target_bounds[2] or top > target_bounds[3]
+        ):
+            culled_edges += 1
+            continue
         pixels = edge.pixel_indices
         proximity = float(
             np.exp(-distance_flat[pixels] / config.contour_tolerance_px).mean()
@@ -299,6 +327,7 @@ def match_road_graph_to_mask(
         "input_width": width,
         "input_height": height,
         "candidate_edges": len(candidates),
+        "spatially_culled_edges": culled_edges,
         "selected_edges": len(selected),
         "config": asdict(config),
     }
