@@ -27,7 +27,10 @@ def inspect_project(folder: Path, manifest: dict[str, Any]) -> dict[str, Any]:
         "path": str(source) if source else None,
     })
 
-    graph = _resolve(folder, manifest.get("map", {}).get("graph_file"))
+    map_settings = manifest.get("map")
+    if not isinstance(map_settings, dict):
+        map_settings = {}
+    graph = _resolve(folder, map_settings.get("graph_file"))
     checks.append({
         "name": "OSM road graph",
         "status": "ok" if graph and graph.is_file() else ("missing" if graph else "not_set"),
