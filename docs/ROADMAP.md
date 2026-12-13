@@ -1,12 +1,12 @@
 # Development Roadmap
 
-The project is organized into 12 major phases. Update this document as each phase is implemented.
+The project is organized into 12 major phases. Status reflects code currently present in the repository, not planned work.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Project foundation, configuration, logging, project persistence | In progress |
-| 2 | PySide6 desktop GUI and navigation | Planned |
-| 3 | Video ingestion and frame preprocessing | Planned |
+| 1 | Project foundation, configuration, logging, project persistence | Complete (initial foundation) |
+| 2 | PySide6 desktop GUI and navigation | In progress |
+| 3 | Video ingestion and frame preprocessing | In progress |
 | 4 | OpenStreetMap acquisition and graph construction | Planned |
 | 5 | Map workspace and road visualization | Planned |
 | 6 | Hybrid road-to-image matching engine | Planned |
@@ -17,15 +17,28 @@ The project is organized into 12 major phases. Update this document as each phas
 | 11 | Performance, caching, and recovery | Planned |
 | 12 | Windows packaging and product documentation | Planned |
 
-## Current implementation
+## Implemented
 
-- Repository initialized.
+- Repository initialized with `main` and working branch `develop`.
 - PySide6 desktop shell.
-- Create/open project manifest.
-- Import video and persist metadata.
-- Hybrid matching configuration defaults.
-- Architecture and algorithm documentation.
+- Create/open project manifest with schema version.
+- Video import and metadata persistence.
+- Configurable sequential frame sampling and image extraction.
+- Extraction manifest with source metadata and per-frame timestamps.
+- Grayscale, threshold mask, contour, and distance-transform preprocessing.
+- Architecture, algorithm, licensing, and video-pipeline documentation.
 
-## Deferred
+## Remaining in current phases
 
-OSM downloads, frame extraction pipeline, hybrid matching implementation, animation, rendering, export, and Windows packaging.
+- GUI: navigation/workspace, settings, and non-blocking worker integration for long-running jobs.
+- Video: expose extraction and preprocessing controls in the GUI; validate behavior on representative codecs and footage.
+
+## Deferred phases
+
+OSM downloads and graph construction, map workspace, hybrid matching, temporal optimization, timeline/effects, preview, export, caching/recovery, and Windows packaging.
+
+## Development notes
+
+- Core video processing uses OpenCV/NumPy; no vision AI service or API key is required.
+- Extraction currently runs as a Python API. A Qt worker integration is required before exposing long jobs directly from the GUI.
+- Do not mark rendering or export complete until those implementations exist.
