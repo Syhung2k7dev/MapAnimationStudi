@@ -703,29 +703,79 @@ print(json.dumps({'nodes': metadata.get('nodes'), 'edges': metadata.get('edges')
             return
         graph_path = Path(filename).expanduser().resolve()
         project_folder = self.project_folder
+        cached_graphml = project_folder / "map" / (graph_path.stem + ".graphml")
 
         def operation(progress):
-            progress(0, 1)
-            graph = load_road_graph(graph_path)
-            progress(1, 1)
-            return graph
+            import subprocess
+            import sys
+            import os
 
-        def completed(graph):
+            progress(0, 1)
+            script = r"""
+import json, sys
+from pathlib import Path
+from map_animation_studio.map.osm_provider import load_road_graph, save_road_graph, GeographicBounds, OSMDownloadConfig
+src = Path(sys.argv[1])
+out = Path(sys.argv[2])
+graph = load_road_graph(src)
+# if source is not already graphml, save a graphml cache for faster reload
+if src.suffix.lower() != '.graphml':
+    # save without bounds metadata sidecar requirements by using osmnx directly
+    import osmnx as ox
+    out.parent.mkdir(parents=True, exist_ok=True)
+    ox.save_graphml(graph, filepath=out)
+    result_path = str(out)
+else:
+    result_path = str(src)
+print(json.dumps({'nodes': graph.number_of_nodes(), 'edges': graph.number_of_edges(), 'graph_path': result_path}))
+"""
+            env = dict(os.environ)
+            src_path = str(Path(__file__).resolve().parents[2])
+            env["PYTHONPATH"] = src_path + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+            proc = subprocess.Popen(
+                [sys.executable, "-c", script, str(graph_path), str(cached_graphml)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+            )
+            try:
+                while True:
+                    try:
+                        out, err = proc.communicate(timeout=1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if progress.is_cancelled():
+                            proc.kill()
+                            proc.communicate()
+                            raise InterruptedError("Graph loading cancelled.")
+                        continue
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+            if proc.returncode != 0:
+                raise MapDataError((err or out or "Graph load failed").strip()[-2000:])
+            result = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+            result_graph_path = Path(result.get("graph_path", str(graph_path)))
+            graph = load_road_graph(result_graph_path)
+            progress(1, 1)
+            return graph, result_graph_path
+
+        def completed(result):
+            graph, actual_path = result
             self.road_graph = graph
             try:
-                stored_path = graph_path.relative_to(project_folder.resolve())
+                stored_path = actual_path.relative_to(project_folder.resolve())
                 self.project_data.setdefault("map", {})["graph_file"] = str(stored_path)
             except ValueError:
-                self.project_data.setdefault("map", {})["graph_file"] = str(graph_path)
+                self.project_data.setdefault("map", {})["graph_file"] = str(actual_path)
             save_project(project_folder, self.project_data)
             self.map_label.setPixmap(QPixmap())
             self.map_label.setText(
-                f"Road graph loaded\n{graph.number_of_nodes():,} nodes · "
-                f"{graph.number_of_edges():,} directed edges\n{graph_path}"
+                f"Road graph loaded\n{graph.number_of_nodes():,} nodes - "
+                f"{graph.number_of_edges():,} directed edges\n{actual_path}"
             )
             self.statusBar().showMessage("Road graph loaded and linked to project")
 
-        self._start_background_job("Loading road graph…", operation, completed)
+        self._start_background_job("Loading road graph (can cancel).", operation, completed)
 
     def build_map_preview(self) -> None:
         if self.project_data is None or self.project_folder is None:
