@@ -14,6 +14,8 @@ The latest implementation increment expands the first end-to-end workflow beyond
 - Routed worker callbacks through MainWindow Qt slots and prevented closing the app while a job is active.
 
 ### Matching and caching
+- Added a shared normalized viewport transform (crop + rotation) used by both map rasterization and edge preparation, so preview and matcher apply the same framing.
+- Exposed viewport crop fractions and rotation in project settings and included them in matching configuration/cache fingerprints.
 - Changed the Hybrid density score to foreground-mask occupancy.
 - Added SHA-256/configuration-keyed preprocessing cache.
 - Added sequence cache keys using source masks/grayscale, prepared graph raster fingerprint, matching settings, scene-cut state, and previous selected edge IDs.
@@ -29,6 +31,7 @@ The latest implementation increment expands the first end-to-end workflow beyond
 - FFmpeg remains a separate install requirement for MP4 export.
 
 ## Still outstanding
+- Viewport registration is now configurable as a normalized crop and rotation; geographic control-point registration between a chosen video frame and explicit WGS84 coordinates remains a separate advanced workflow.
 
 - Geographic viewport crop/rotation and explicit map-to-video registration.
 - Road-class styling and spatial indexing for very large road graphs.
