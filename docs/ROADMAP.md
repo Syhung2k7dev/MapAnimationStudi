@@ -9,8 +9,8 @@ The project is organized into 12 major phases. Status reflects code present in t
 | 3 | Video ingestion and preprocessing | In progress; extraction, CV preprocessing and cache exist |
 | 4 | OSM acquisition and graph construction | In progress; download, GraphML and provenance exist |
 | 5 | Map workspace and road visualization | In progress; zoom/pan canvas exists, viewport registration remains |
-| 6 | Hybrid road-to-image matching | In progress; foreground/contour scoring and sparse edge cache |
-| 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset and resumable per-frame cache |
+| 6 | Hybrid road-to-image matching | In progress; foreground density, multi-scale contour and skeleton scoring with sparse edge cache |
+| 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset, resumable per-frame cache and cooperative cancellation |
 | 8 | Timeline and effects | In progress; timestamp timing, preview and export-time brightness/contrast/gamma/invert/fades; clip editing remains |
 | 9 | Preview and rendering | In progress; frame preview and FFmpeg rendering |
 | 10 | MP4, GIF and PNG export | Implemented first versions; output verification still required |
@@ -42,17 +42,15 @@ The project is organized into 12 major phases. Status reflects code present in t
 
 ### Desktop and project workflow
 - Recent-project list remains; read-only project integrity report and missing-source relinking are implemented.
-- User-facing task cancellation and safe shutdown while a job is running.
-- User-facing task cancellation and safe shutdown while a job is running.
+- Cooperative cancel controls are implemented for frame extraction, preprocessing, sequence matching and exports; safe shutdown waits for cancellation to reach a frame/progress boundary.
 
 ### Map workspace
-- Select/crop a map viewport independently of the downloaded graph bounds.
-- Persist viewport coordinates and use the same projection/transform for target frames and road geometry.
+- Normalized crop and rotation are persisted and shared by rasterization/matching; geographic control-point registration remains.
 - Road-class styling and optional road hierarchy weighting.
 - Large-area graph simplification and spatial indexing.
 
 ### Matching and temporal quality
-- Improve objective scoring with multi-scale shape, skeleton, density and connectivity terms.
+- Multi-scale contour and skeleton terms are implemented; connectivity-aware/global selection remains.
 - Add geographic control-point registration so map geometry and target image share an explicit WGS84 coordinate transform.
 - Optical-flow-assisted temporal consistency and global sequence optimization.
 - Tune against real sample footage and visually inspect outputs.
@@ -63,7 +61,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 - More responsive progress reporting for encoding and long jobs.
 
 ### Reliability and distribution
-- Resumable sequence matching and cache invalidation across graph/config changes.
+- Per-frame sequence cache resumes completed frames after interruption; cache cleanup/size limits and deeper integrity checks remain.
 - Clean-machine Windows build verification, native dependency collection and installer.
 - Final license review, application icon, versioning, and release notes.
 
