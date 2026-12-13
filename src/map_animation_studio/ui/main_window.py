@@ -709,53 +709,67 @@ print(json.dumps({'nodes': metadata.get('nodes'), 'edges': metadata.get('edges')
             import subprocess
             import sys
             import os
+            import pickle
+            import tempfile
 
             progress(0, 1)
             script = r"""
-import json, sys
+import json, sys, pickle
 from pathlib import Path
-from map_animation_studio.map.osm_provider import load_road_graph, save_road_graph, GeographicBounds, OSMDownloadConfig
+from map_animation_studio.map.osm_provider import load_road_graph
 src = Path(sys.argv[1])
 out = Path(sys.argv[2])
+pickle_out = Path(sys.argv[3])
 graph = load_road_graph(src)
 # if source is not already graphml, save a graphml cache for faster reload
 if src.suffix.lower() != '.graphml':
-    # save without bounds metadata sidecar requirements by using osmnx directly
     import osmnx as ox
     out.parent.mkdir(parents=True, exist_ok=True)
     ox.save_graphml(graph, filepath=out)
     result_path = str(out)
 else:
     result_path = str(src)
-print(json.dumps({'nodes': graph.number_of_nodes(), 'edges': graph.number_of_edges(), 'graph_path': result_path}))
+with pickle_out.open('wb') as f:
+    pickle.dump(graph, f, protocol=pickle.HIGHEST_PROTOCOL)
+print(json.dumps({'nodes': graph.number_of_nodes(), 'edges': graph.number_of_edges(), 'graph_path': result_path, 'pickle_path': str(pickle_out)}))
 """
             env = dict(os.environ)
             src_path = str(Path(__file__).resolve().parents[2])
             env["PYTHONPATH"] = src_path + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-            proc = subprocess.Popen(
-                [sys.executable, "-c", script, str(graph_path), str(cached_graphml)],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
-            )
+            fd, pickle_path = tempfile.mkstemp(suffix=".pkl")
+            os.close(fd)
             try:
-                while True:
-                    try:
-                        out, err = proc.communicate(timeout=1)
-                        break
-                    except subprocess.TimeoutExpired:
-                        if progress.is_cancelled():
-                            proc.kill()
-                            proc.communicate()
-                            raise InterruptedError("Graph loading cancelled.")
-                        continue
+                proc = subprocess.Popen(
+                    [sys.executable, "-c", script, str(graph_path), str(cached_graphml), pickle_path],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                )
+                try:
+                    while True:
+                        try:
+                            out, err = proc.communicate(timeout=1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if progress.is_cancelled():
+                                proc.kill()
+                                proc.communicate()
+                                raise InterruptedError("Graph loading cancelled.")
+                            continue
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate()
+                if proc.returncode != 0:
+                    raise MapDataError((err or out or "Graph load failed").strip()[-2000:])
+                result = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+                result_graph_path = Path(result.get("graph_path", str(graph_path)))
+                pkl = Path(result.get("pickle_path", pickle_path))
+                with pkl.open("rb") as f:
+                    graph = pickle.load(f)
             finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.communicate()
-            if proc.returncode != 0:
-                raise MapDataError((err or out or "Graph load failed").strip()[-2000:])
-            result = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
-            result_graph_path = Path(result.get("graph_path", str(graph_path)))
-            graph = load_road_graph(result_graph_path)
+                try:
+                    os.remove(pickle_path)
+                except OSError:
+                    pass
             progress(1, 1)
             return graph, result_graph_path
 
