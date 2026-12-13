@@ -1,6 +1,6 @@
 # Timeline and export
 
-The timeline model in animation.timeline reconstructs frame durations from source timestamps and validates output FPS, dimensions, background color, and H.264 quality. If timestamps are missing or invalid, the recorded extraction sample FPS is used.
+The timeline model in animation.timeline reconstructs frame durations from source timestamps and validates output FPS, dimensions, background color, and H.264 quality. If timestamps are missing or invalid, the recorded extraction sample FPS is used. The desktop timeline exposes inclusive In and Out frame indices; the same selected range is passed to MP4, GIF and PNG exporters.
 
 ## MP4
 
@@ -19,7 +19,7 @@ GIF export uses the same per-frame durations, an adaptive 256-color palette, and
 5. Review the matched images using the frame slider, play/pause, zoom and pan controls.
 6. Choose Export MP4, Export GIF, or Export PNG sequence.
 
-The Project settings dialog controls output FPS, canvas dimensions, H.264 quality, background color, GIF dimensions, brightness, contrast, gamma, inversion, and fade-in/fade-out. These effects are applied consistently by MP4, GIF, and PNG exporters. Export operations run on a Qt worker thread and report encoding progress. The same effect settings are applied consistently by all three exporters.
+The Project settings dialog controls output FPS, canvas dimensions, H.264 quality, background color, GIF dimensions, brightness, contrast, gamma, inversion, and fade-in/fade-out. These effects are applied consistently by MP4, GIF, and PNG exporters. Export operations run on a Qt worker thread, report progress and support cooperative cancellation.
 
 ## External FFmpeg requirement
 
@@ -27,7 +27,6 @@ FFmpeg must be installed separately and its executable must be available on PATH
 
 ## Remaining timeline work
 
-- Clip trimming, editable frame durations, transitions, overlays, glow, and keyframed effects.
-- Optical-flow interpolation and stronger temporal stabilization.
-- Frame-level encoder progress and export cancellation.
+- Inclusive In/Out clip trimming is implemented. Editable per-frame durations, transitions, overlays, glow, and keyframed effects remain.
+- More advanced frame-level timing and transition controls.
 - Preview speed control and timeline markers.
