@@ -8,7 +8,7 @@ The project is organized into 12 major phases. Status reflects code present in t
 | 2 | Desktop GUI and navigation | In progress; project settings, portable source relinking, recent-project menu, map canvas, workers and preview exist |
 | 3 | Video ingestion and preprocessing | In progress; extraction, CV preprocessing and cache exist |
 | 4 | OSM acquisition and graph construction | In progress; download, GraphML and provenance exist |
-| 5 | Map workspace and road visualization | In progress; zoom/pan canvas exists, viewport registration remains |
+| 5 | Map workspace and road visualization | In progress; zoom/pan canvas, shared crop/rotation and recent-project menu exist; geographic registration remains |
 | 6 | Hybrid road-to-image matching | In progress; foreground density, multi-scale contour and skeleton scoring with sparse edge cache |
 | 7 | Temporal matching and flicker reduction | In progress; previous-edge continuity, scene-cut reset, resumable per-frame cache and cooperative cancellation |
 | 8 | Timeline and effects | In progress; timestamp timing, preview, In/Out frame trimming and export-time brightness/contrast/gamma/invert/fades; per-frame timing and transitions remain |
