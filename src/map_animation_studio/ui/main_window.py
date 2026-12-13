@@ -37,7 +37,7 @@ from map_animation_studio.map.osm_provider import (
     load_road_graph,
     save_road_graph,
 )
-from map_animation_studio.map.rasterizer import RasterConfig, RasterizationError, rasterize_road_graph
+from map_animation_studio.map.rasterizer import RasterConfig, rasterize_road_graph
 from map_animation_studio.matching.edge_matcher import (
     MatchingConfig,
     MatchingError,
@@ -502,25 +502,31 @@ class MainWindow(QMainWindow):
         )
         if not filename:
             return
-        try:
-            graph_path = Path(filename).resolve()
-            self.road_graph = load_road_graph(graph_path)
+        graph_path = Path(filename).expanduser().resolve()
+        project_folder = self.project_folder
+
+        def operation(progress):
+            progress(0, 1)
+            graph = load_road_graph(graph_path)
+            progress(1, 1)
+            return graph
+
+        def completed(graph):
+            self.road_graph = graph
             try:
-                stored_path = graph_path.relative_to(self.project_folder.resolve())
+                stored_path = graph_path.relative_to(project_folder.resolve())
                 self.project_data.setdefault("map", {})["graph_file"] = str(stored_path)
             except ValueError:
                 self.project_data.setdefault("map", {})["graph_file"] = str(graph_path)
-            save_project(self.project_folder, self.project_data)
+            save_project(project_folder, self.project_data)
             self.map_label.setText(
-                f"Road graph loaded\n{self.road_graph.number_of_nodes():,} nodes · "
-                f"{self.road_graph.number_of_edges():,} directed edges\n"
-                f"{graph_path}"
+                f"Road graph loaded\n{graph.number_of_nodes():,} nodes · "
+                f"{graph.number_of_edges():,} directed edges\n{graph_path}"
             )
             self.map_label.setPixmap(QPixmap())
             self.statusBar().showMessage("Road graph loaded and linked to project")
-        except (MapDataError, ProjectError) as exc:
-            logger.exception("Road graph loading failed")
-            QMessageBox.critical(self, "Map data error", str(exc))
+
+        self._start_background_job("Loading road graph…", operation, completed)
 
     def build_map_preview(self) -> None:
         if self.project_data is None or self.project_folder is None:
