@@ -827,7 +827,9 @@ class MainWindow(QMainWindow):
         def operation(progress):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
-            result = export_gif(manifest, output_path, width, height, effects=effects)
+            result = export_gif(
+                manifest, output_path, width, height, effects=effects, progress=progress
+            )
             progress(1, 1)
             return result
 
@@ -859,7 +861,9 @@ class MainWindow(QMainWindow):
 
         def operation(progress):
             effects = EffectSettings(**self.project_data.get("effects", {}))
-            result = export_png_sequence(manifest, output_dir, width, height, effects=effects)
+            result = export_png_sequence(
+                manifest, output_dir, width, height, effects=effects, progress=progress
+            )
             progress(result["frame_count"], result["frame_count"])
             return result
 
