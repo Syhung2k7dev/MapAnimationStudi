@@ -4,7 +4,7 @@ from pathlib import Path
 
 import cv2
 
-from PySide6.QtCore import Qt, QThread, QTimer
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
         self._job_thread = None
         self._job_worker = None
         self._job_dialog = None
+        self._job_callback = None
         self.preview_paths: list[Path] = []
         self.preview_timer = QTimer(self)
         self.preview_timer.timeout.connect(self._advance_preview)
@@ -252,21 +253,15 @@ class MainWindow(QMainWindow):
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         dialog.setCancelButton(None)
         dialog.setMinimumDuration(0)
-        worker.progress.connect(
-            lambda current, total: (
-                dialog.setRange(0, max(1, total)),
-                dialog.setValue(min(current, max(1, total))),
-            )
-        )
-        worker.completed.connect(on_complete)
-        worker.failed.connect(
-            lambda message: QMessageBox.critical(self, "Background job failed", message)
-        )
+        self._job_callback = on_complete
+        worker.progress.connect(self._on_job_progress)
+        worker.completed.connect(self._on_job_completed)
+        worker.failed.connect(self._on_job_failed)
         worker.finished.connect(dialog.close)
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
-        thread.finished.connect(lambda: self._clear_background_job())
+        thread.finished.connect(self._clear_background_job)
         self._job_thread = thread
         self._job_worker = worker
         self._job_dialog = dialog
@@ -274,10 +269,29 @@ class MainWindow(QMainWindow):
         dialog.show()
         thread.start()
 
+    @Slot(int, int)
+    def _on_job_progress(self, current: int, total: int) -> None:
+        if self._job_dialog is None:
+            return
+        maximum = max(1, total)
+        self._job_dialog.setRange(0, maximum)
+        self._job_dialog.setValue(min(current, maximum))
+
+    @Slot(object)
+    def _on_job_completed(self, result) -> None:
+        callback = self._job_callback
+        if callback is not None:
+            callback(result)
+
+    @Slot(str)
+    def _on_job_failed(self, message: str) -> None:
+        QMessageBox.critical(self, "Background job failed", message)
+
     def _clear_background_job(self) -> None:
         self._job_thread = None
         self._job_worker = None
         self._job_dialog = None
+        self._job_callback = None
 
     def extract_video_frames(self) -> None:
         if self.project_data is None or self.project_folder is None:
