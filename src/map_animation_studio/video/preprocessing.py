@@ -98,10 +98,6 @@ def process_frame_file(
     """Process one extracted frame and persist reproducible PNG intermediates."""
     source = source.expanduser().resolve()
     output_dir = output_dir.expanduser().resolve()
-    image = cv2.imread(str(source), cv2.IMREAD_UNCHANGED)
-    if image is None:
-        raise ValueError(f"Could not read image: {source}")
-    result = preprocess_frame(image, config)
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = source.stem
     paths = {
@@ -116,6 +112,10 @@ def process_frame_file(
     cached = read_cache_metadata(cache_path)
     if cached and cached.get("cache_key") == key and all(path.is_file() for path in paths.values()):
         return {name: str(path) for name, path in paths.items()}
+    image = cv2.imread(str(source), cv2.IMREAD_UNCHANGED)
+    if image is None:
+        raise ValueError(f"Could not read image: {source}")
+    result = preprocess_frame(image, active_config)
     distance_image = np.clip(result.distance * 255.0, 0, 255).astype(np.uint8)
     arrays = {
         "grayscale": result.grayscale,
