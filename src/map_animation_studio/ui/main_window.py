@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QThread
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
+    QInputDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -20,7 +21,14 @@ from PySide6.QtWidgets import (
 
 from map_animation_studio.app.workers import JobWorker
 from map_animation_studio.core.config import ensure_app_dirs
-from map_animation_studio.map.osm_provider import MapDataError, load_road_graph
+from map_animation_studio.map.osm_provider import (
+    GeographicBounds,
+    MapDataError,
+    OSMDownloadConfig,
+    download_road_graph,
+    load_road_graph,
+    save_road_graph,
+)
 from map_animation_studio.map.rasterizer import RasterConfig, RasterizationError, rasterize_road_graph
 from map_animation_studio.matching.edge_matcher import (
     MatchingConfig,
@@ -76,6 +84,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
+            ("Download road graph", self.download_graph),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
@@ -285,6 +294,66 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Preprocessed {len(results):,} frames")
 
         self._start_background_job("Preprocessing video frames…", operation, completed)
+
+
+    def download_graph(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        coordinates, accepted = QInputDialog.getText(
+            self,
+            "OpenStreetMap area",
+            "Enter bounding box as north,south,east,west (WGS84 degrees):",
+            text="37.79,37.77,-122.40,-122.43",
+        )
+        if not accepted:
+            return
+        try:
+            values = [float(value.strip()) for value in coordinates.split(",")]
+            if len(values) != 4:
+                raise ValueError("Enter exactly four values: north,south,east,west")
+            bounds = GeographicBounds(
+                north=values[0], south=values[1], east=values[2], west=values[3]
+            )
+            bounds.validate()
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid map bounds", str(exc))
+            return
+        network_type, accepted = QInputDialog.getItem(
+            self, "Road network type", "Select roads to download:",
+            ["drive", "walk", "bike", "all", "drive_service"], 0, False,
+        )
+        if not accepted:
+            return
+        config = OSMDownloadConfig(network_type=network_type)
+        output = self.project_folder / "map" / "roads.graphml"
+
+        def operation(progress):
+            progress(0, 1)
+            graph = download_road_graph(bounds, config)
+            metadata = save_road_graph(graph, output, bounds, config)
+            progress(1, 1)
+            return graph, metadata
+
+        def completed(result):
+            graph, metadata = result
+            self.road_graph = graph
+            self.project_data.setdefault("map", {})["graph_file"] = str(
+                output.relative_to(self.project_folder)
+            )
+            self.project_data["map"]["bounds"] = {
+                "north": bounds.north, "south": bounds.south,
+                "east": bounds.east, "west": bounds.west,
+            }
+            save_project(self.project_folder, self.project_data)
+            self.map_label.setPixmap(QPixmap())
+            self.map_label.setText(
+                f"OSM road graph downloaded\n{metadata['nodes']:,} nodes · "
+                f"{metadata['edges']:,} directed edges\n{output}"
+            )
+            self.statusBar().showMessage("OpenStreetMap road graph downloaded and saved")
+
+        self._start_background_job("Downloading OpenStreetMap road graph…", operation, completed)
 
     def load_graph(self) -> None:
         if self.project_data is None or self.project_folder is None:
