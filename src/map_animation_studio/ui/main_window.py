@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
+            ("Match frame sequence", self.match_frame_sequence),
         ):
             action = QAction(title, self)
             action.triggered.connect(callback)
