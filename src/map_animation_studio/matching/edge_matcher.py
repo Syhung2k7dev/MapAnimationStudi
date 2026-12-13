@@ -195,8 +195,13 @@ def match_road_graph_to_mask(
         ))
     multi_scale_distance = (distance_to_contour + multi_scale_maps[0] + multi_scale_maps[1]) / 3.0
     # Morphological skeletonization provides a centerline alignment signal.
-    skeleton_source = mask.copy()
-    skeleton = np.zeros_like(mask)
+    skeleton_width = min(width, 512)
+    skeleton_height = min(height, 512)
+    skeleton_source = cv2.resize(
+        mask, (skeleton_width, skeleton_height), interpolation=cv2.INTER_AREA
+    )
+    skeleton_source = np.where(skeleton_source > 0, 255, 0).astype(np.uint8)
+    skeleton = np.zeros_like(skeleton_source)
     skeleton_kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     while cv2.countNonZero(skeleton_source):
         eroded = cv2.erode(skeleton_source, skeleton_kernel)
@@ -204,6 +209,7 @@ def match_road_graph_to_mask(
         residue = cv2.subtract(skeleton_source, opened)
         skeleton = cv2.bitwise_or(skeleton, residue)
         skeleton_source = eroded
+    skeleton = cv2.resize(skeleton, (width, height), interpolation=cv2.INTER_NEAREST)
     skeleton_flat = skeleton.reshape(-1)
     distance_flat = distance_to_contour.reshape(-1)
     multi_scale_flat = multi_scale_distance.reshape(-1)
