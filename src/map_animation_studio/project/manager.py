@@ -46,6 +46,14 @@ def create_project(folder: Path, name: str) -> dict[str, Any]:
             "reset_on_scene_cut": True,
         },
         "animation": {"mode": "smooth", "output_fps": 15},
+        "effects": {
+            "brightness": 1.0,
+            "contrast": 1.0,
+            "gamma": 1.0,
+            "invert": False,
+            "fade_in_seconds": 0.0,
+            "fade_out_seconds": 0.0,
+        },
         "export": {
             "format": "mp4",
             "width": 1920,
