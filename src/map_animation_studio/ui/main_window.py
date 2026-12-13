@@ -128,6 +128,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
+            ("Download road graph", self.download_graph),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
@@ -304,7 +305,7 @@ class MainWindow(QMainWindow):
             self,
             "OpenStreetMap area",
             "Enter bounding box as north,south,east,west (WGS84 degrees):",
-            text="37.79,37.77,-122.40,-122.43",
+            text="",
         )
         if not accepted:
             return
