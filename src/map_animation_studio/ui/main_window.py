@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QProgressDialog,
     QSlider,
+    QSpinBox,
     QStatusBar,
     QVBoxLayout,
     QWidget,
@@ -149,11 +150,19 @@ class MainWindow(QMainWindow):
         self.timeline_slider.setEnabled(False)
         self.timeline_slider.valueChanged.connect(self._show_preview_frame)
         self.timeline_label = QLabel("No matched sequence")
+        self.clip_start_spin = QSpinBox()
+        self.clip_start_spin.setPrefix("In: ")
+        self.clip_start_spin.setRange(0, 0)
+        self.clip_end_spin = QSpinBox()
+        self.clip_end_spin.setPrefix("Out: ")
+        self.clip_end_spin.setRange(0, 0)
         self.fit_view_button = QPushButton("Fit view")
         self.fit_view_button.clicked.connect(self.map_label.fit_to_view)
         preview_controls.addWidget(self.preview_button)
         preview_controls.addWidget(self.timeline_slider, 1)
         preview_controls.addWidget(self.timeline_label)
+        preview_controls.addWidget(self.clip_start_spin)
+        preview_controls.addWidget(self.clip_end_spin)
         preview_controls.addWidget(self.fit_view_button)
         layout.addLayout(preview_controls)
         layout.addWidget(self.map_label, 1)
@@ -745,6 +754,10 @@ class MainWindow(QMainWindow):
             self.preview_fps = max(0.1, float(manifest.get("input_fps", 5.0)))
             self.timeline_slider.blockSignals(True)
             self.timeline_slider.setRange(0, len(paths) - 1)
+            self.clip_start_spin.setRange(0, len(paths) - 1)
+            self.clip_end_spin.setRange(0, len(paths) - 1)
+            self.clip_start_spin.setValue(0)
+            self.clip_end_spin.setValue(len(paths) - 1)
             self.timeline_slider.setValue(0)
             self.timeline_slider.blockSignals(False)
             self.timeline_slider.setEnabled(True)
@@ -765,13 +778,22 @@ class MainWindow(QMainWindow):
             self.map_label.setPixmap(pixmap)
             self.timeline_label.setText(f"{index + 1} / {len(self.preview_paths)}")
 
+    def _clip_range(self) -> tuple[int, int]:
+        start = self.clip_start_spin.value()
+        end = self.clip_end_spin.value()
+        if end < start:
+            end = start
+            self.clip_end_spin.setValue(end)
+        return start, end
+
     def _advance_preview(self) -> None:
         if not self.preview_paths:
             self.preview_timer.stop()
             return
+        start, end = self._clip_range()
         next_index = self.timeline_slider.value() + 1
-        if next_index >= len(self.preview_paths):
-            next_index = 0
+        if next_index < start or next_index > end:
+            next_index = start
         self.timeline_slider.setValue(next_index)
 
     def toggle_preview(self) -> None:
@@ -831,6 +853,7 @@ class MainWindow(QMainWindow):
             result = encode_sequence(
                 manifest, output_path, settings, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
+                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
             )
             progress(1, 1)
             return result
@@ -869,6 +892,7 @@ class MainWindow(QMainWindow):
             result = export_gif(
                 manifest, output_path, width, height, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
+                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
             )
             progress(1, 1)
             return result
@@ -904,6 +928,7 @@ class MainWindow(QMainWindow):
             result = export_png_sequence(
                 manifest, output_dir, width, height, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
+                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
             )
             progress(result["frame_count"], result["frame_count"])
             return result
