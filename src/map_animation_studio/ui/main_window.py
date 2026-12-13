@@ -3,7 +3,7 @@ from pathlib import Path
 
 import cv2
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -12,11 +12,13 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QProgressDialog,
     QStatusBar,
     QVBoxLayout,
     QWidget,
 )
 
+from map_animation_studio.app.workers import JobWorker
 from map_animation_studio.core.config import ensure_app_dirs
 from map_animation_studio.map.osm_provider import MapDataError, load_road_graph
 from map_animation_studio.map.rasterizer import RasterConfig, RasterizationError, rasterize_road_graph
@@ -33,6 +35,8 @@ from map_animation_studio.project.manager import (
     save_project,
 )
 from map_animation_studio.video.importer import VideoImportError, inspect_video
+from map_animation_studio.video.frame_extractor import FrameExtractionConfig, extract_frames
+from map_animation_studio.video.preprocessing import process_frame_file
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +48,9 @@ class MainWindow(QMainWindow):
         self.project_folder: Path | None = None
         self.project_data: dict | None = None
         self.road_graph = None
+        self._job_thread = None
+        self._job_worker = None
+        self._job_dialog = None
         self.setWindowTitle("Map Animation Studio")
         self.resize(1280, 820)
         self._build_ui()
@@ -67,6 +74,8 @@ class MainWindow(QMainWindow):
             ("New project", self.new_project),
             ("Open project", self.open_project),
             ("Import video", self.import_video),
+            ("Extract frames", self.extract_video_frames),
+            ("Preprocess frames", self.preprocess_video_frames),
             ("Load road graph", self.load_graph),
             ("Build map preview", self.build_map_preview),
             ("Match target mask", self.match_target_mask),
@@ -175,6 +184,105 @@ class MainWindow(QMainWindow):
         except (VideoImportError, ProjectError) as exc:
             logger.exception("Video import failed")
             QMessageBox.critical(self, "Video import error", str(exc))
+
+
+    def _start_background_job(self, title: str, operation, on_complete) -> None:
+        if self._job_thread is not None:
+            QMessageBox.information(self, "Job running", "Wait for the current operation to finish.")
+            return
+        thread = QThread(self)
+        worker = JobWorker(operation)
+        worker.moveToThread(thread)
+        dialog = QProgressDialog(title, None, 0, 0, self)
+        dialog.setWindowTitle("Processing")
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setCancelButton(None)
+        dialog.setMinimumDuration(0)
+        worker.progress.connect(
+            lambda current, total: (
+                dialog.setRange(0, max(1, total)),
+                dialog.setValue(min(current, max(1, total))),
+            )
+        )
+        worker.completed.connect(on_complete)
+        worker.failed.connect(
+            lambda message: QMessageBox.critical(self, "Background job failed", message)
+        )
+        worker.finished.connect(dialog.close)
+        worker.finished.connect(thread.quit)
+        worker.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(lambda: self._clear_background_job())
+        self._job_thread = thread
+        self._job_worker = worker
+        self._job_dialog = dialog
+        thread.started.connect(worker.run)
+        dialog.show()
+        thread.start()
+
+    def _clear_background_job(self) -> None:
+        self._job_thread = None
+        self._job_worker = None
+        self._job_dialog = None
+
+    def extract_video_frames(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        source = self.project_data.get("source_video")
+        if not source or not Path(source).is_file():
+            QMessageBox.information(self, "Import a video", "Import a valid source video first.")
+            return
+        destination = self.project_folder / "frames" / "source"
+        config = FrameExtractionConfig(sample_fps=5.0, max_width=1280, max_height=720)
+
+        def operation(progress):
+            return extract_frames(Path(source), destination, config, progress=progress)
+
+        def completed(frames):
+            QMessageBox.information(
+                self, "Frame extraction complete",
+                f"Extracted {len(frames):,} frames to {destination}",
+            )
+            self.statusBar().showMessage(f"Extracted {len(frames):,} video frames")
+
+        self._start_background_job("Extracting video frames…", operation, completed)
+
+    def preprocess_video_frames(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        source_dir = self.project_folder / "frames" / "source"
+        if not source_dir.is_dir():
+            QMessageBox.information(
+                self, "Extract frames first", "Extract video frames before preprocessing."
+            )
+            return
+        frame_paths = sorted(
+            path for path in source_dir.iterdir()
+            if path.suffix.lower() in {".png", ".jpg", ".jpeg"}
+        )
+        if not frame_paths:
+            QMessageBox.information(self, "No frames", "No extracted frame images were found.")
+            return
+        destination = self.project_folder / "frames" / "processed"
+
+        def operation(progress):
+            results = []
+            total = len(frame_paths)
+            for index, frame_path in enumerate(frame_paths, start=1):
+                results.append(process_frame_file(frame_path, destination))
+                progress(index, total)
+            return results
+
+        def completed(results):
+            QMessageBox.information(
+                self, "Preprocessing complete",
+                f"Processed {len(results):,} frames to {destination}",
+            )
+            self.statusBar().showMessage(f"Preprocessed {len(results):,} frames")
+
+        self._start_background_job("Preprocessing video frames…", operation, completed)
 
     def load_graph(self) -> None:
         if self.project_data is None or self.project_folder is None:
