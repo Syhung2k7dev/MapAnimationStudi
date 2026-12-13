@@ -44,6 +44,8 @@ def create_project(folder: Path, name: str) -> dict[str, Any]:
             "temporal_coherence": 0.7,
             "scene_cut_threshold": 0.32,
             "reset_on_scene_cut": True,
+            "viewport_crop": [0.0, 0.0, 1.0, 1.0],
+            "rotation_degrees": 0.0,
         },
         "animation": {"mode": "smooth", "output_fps": 15},
         "effects": {
