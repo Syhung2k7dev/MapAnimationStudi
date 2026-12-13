@@ -50,6 +50,7 @@ from map_animation_studio.matching.sequence import (
 )
 from map_animation_studio.ui.map_canvas import MapCanvas
 from map_animation_studio.ui.settings_dialog import ProjectSettingsDialog
+from map_animation_studio.project.validation import inspect_project
 from map_animation_studio.project.manager import (
     ProjectError,
     create_project,
@@ -103,6 +104,7 @@ class MainWindow(QMainWindow):
             ("Import video", self.import_video),
             ("Relink source video", self.relink_source_video),
             ("Project settings", self.edit_project_settings),
+            ("Check project integrity", self.check_project_integrity),
             ("Extract frames", self.extract_video_frames),
             ("Preprocess frames", self.preprocess_video_frames),
             ("Download road graph", self.download_graph),
@@ -221,6 +223,25 @@ class MainWindow(QMainWindow):
         except (ProjectError, MapDataError) as exc:
             QMessageBox.critical(self, "Project error", str(exc))
 
+
+
+    def check_project_integrity(self) -> None:
+        if self.project_data is None or self.project_folder is None:
+            QMessageBox.information(self, "Open a project", "Create or open a project first.")
+            return
+        report = inspect_project(self.project_folder, self.project_data)
+        lines = []
+        for item in report["checks"]:
+            status = item["status"].replace("_", " ").upper()
+            count = f" · {item['count']:,} items" if "count" in item else ""
+            lines.append(f"{item['name']}: {status}{count}")
+        message = "\n".join(lines)
+        if report["ready"]:
+            QMessageBox.information(self, "Project integrity", "All project stages have their expected files.\n\n" + message)
+        elif report["blocking_issues"]:
+            QMessageBox.warning(self, "Project integrity", "Some referenced files are missing or invalid.\n\n" + message)
+        else:
+            QMessageBox.information(self, "Project integrity", "Project is valid but some workflow stages are not complete yet.\n\n" + message)
 
     def edit_project_settings(self) -> None:
         if self.project_data is None or self.project_folder is None:
