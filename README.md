@@ -4,7 +4,15 @@ Desktop application for transforming video into animations rendered from real-wo
 
 ## Status
 
-Initial foundation: PySide6 desktop shell, project persistence, video metadata inspection, architecture documents, and Hybrid rendering direction (road drawing + road density).
+The initial desktop foundation and the first reusable video-processing layer are implemented on the `develop` branch:
+- PySide6 desktop shell and project create/open flows.
+- Versioned JSON project manifest and application directories.
+- Video metadata inspection with OpenCV.
+- Configurable sequential frame extraction with FPS sampling, aspect-ratio-preserving resize, progress/cancellation callbacks, and extraction metadata.
+- Classical image preprocessing: grayscale, Otsu/fixed/adaptive foreground masks, contours, and normalized distance transforms.
+- Hybrid rendering direction: road drawing + road density.
+
+OSM graph acquisition, map workspace, road-to-image matching, animation, preview, and final export are not implemented yet. See [the roadmap](docs/ROADMAP.md) for phase status.
 
 ## Technology
 
@@ -23,11 +31,23 @@ Initial foundation: PySide6 desktop shell, project persistence, video metadata i
     pip install -e .
     python main.py
 
-Install geospatial dependencies with: pip install -e ".[geo]". FFmpeg must be installed separately and available on PATH.
+Install geospatial dependencies with: `pip install -e ".[geo]"`. FFmpeg must be installed separately and available on PATH.
+
+## Video processing modules
+
+See [docs/VIDEO_PIPELINE.md](docs/VIDEO_PIPELINE.md) for extraction and preprocessing examples. The modules can be used independently:
+
+- `map_animation_studio.video.frame_extractor.extract_frames`
+- `map_animation_studio.video.preprocessing.preprocess_frame`
+- `map_animation_studio.video.preprocessing.process_frame_file`
 
 ## Project documentation
 
-See docs/ARCHITECTURE.md, docs/ALGORITHMS.md, and docs/ROADMAP.md.
+- [Architecture](docs/ARCHITECTURE.md)
+- [Algorithms](docs/ALGORITHMS.md)
+- [Development roadmap](docs/ROADMAP.md)
+- [Video pipeline](docs/VIDEO_PIPELINE.md)
+- [Licensing and attribution notes](docs/LICENSES.md)
 
 ## Data attribution
 
