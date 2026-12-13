@@ -83,6 +83,19 @@ def match_frame_sequence(
         raise MatchingError(f"No *_mask.png files found in {processed_dir}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    extraction_manifest = processed_dir.parent / "source" / "frames.json"
+    extraction_records: dict[int, float] = {}
+    input_fps = 5.0
+    if extraction_manifest.is_file():
+        try:
+            extraction_data = json.loads(extraction_manifest.read_text(encoding="utf-8"))
+            input_fps = float(extraction_data.get("config", {}).get("sample_fps", input_fps))
+            extraction_records = {
+                int(item["index"]): float(item["timestamp_seconds"])
+                for item in extraction_data.get("frames", [])
+            }
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            extraction_records = {}
     first_mask = cv2.imread(str(masks[0]), cv2.IMREAD_GRAYSCALE)
     if first_mask is None:
         raise MatchingError(f"Could not read processed mask: {masks[0]}")
@@ -127,6 +140,7 @@ def match_frame_sequence(
             "index": index - 1 + config.start_index,
             "source_mask": mask_path.name,
             "output_image": output_path.name,
+            "timestamp_seconds": extraction_records.get(index - 1 + config.start_index),
             "scene_difference": scene_difference,
             "scene_cut": scene_cut,
             "selected_edges": metadata["selected_edges"],
@@ -141,6 +155,7 @@ def match_frame_sequence(
         "processed_dir": str(processed_dir),
         "output_dir": str(output_dir),
         "frame_count": len(records),
+        "input_fps": input_fps,
         "config": {
             "matching": asdict(config.matching),
             "scene_cut_threshold": config.scene_cut_threshold,
