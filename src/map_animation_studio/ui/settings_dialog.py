@@ -74,6 +74,10 @@ class ProjectSettingsDialog(QDialog):
         self.quality = self._spin(export.get("quality", 18), 0, 51)
         self.gif_width = self._spin(export.get("gif_width", 960), 160, 3840)
         self.gif_height = self._spin(export.get("gif_height", 540), 120, 2160)
+        self.background = QComboBox()
+        self.background.addItems(["black", "white", "gray", "red", "blue", "green"])
+        self.background.setCurrentText(str(export.get("background", "black")))
+        form.addRow("MP4 background", self.background)
         form.addRow("MP4 / PNG width", self.output_width)
         form.addRow("MP4 / PNG height", self.output_height)
         form.addRow("H.264 quality (CRF)", self.quality)
@@ -137,5 +141,6 @@ class ProjectSettingsDialog(QDialog):
                 "gif_height": self.gif_height.value(),
                 "png_width": self.output_width.value(),
                 "png_height": self.output_height.value(),
+                "background": self.background.currentText(),
             },
         }
