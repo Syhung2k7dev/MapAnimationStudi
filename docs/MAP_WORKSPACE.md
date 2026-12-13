@@ -1,29 +1,25 @@
-# Map rasterization and workspace preview
+# Map workspace and preview canvas
 
-The `map.rasterizer` module turns a loaded OSMnx road graph into a single-channel raster image suitable for downstream frame matching.
+The OSM rasterizer projects the road graph to a metric CRS and fits the complete graph extent into a monochrome raster while preserving aspect ratio. Its JSON sidecar records projected CRS, bounds, scale, edge identifiers, dimensions, and rendering settings.
 
-The graph is projected to a metric CRS before drawing. The renderer computes projected bounds, fits the complete network into a configurable canvas while preserving aspect ratio, and draws edge geometries with optional antialiasing. A JSON sidecar records the projected CRS, bounds, scale, edge identifiers, dimensions, and raster settings.
+## Desktop workspace
 
-```python
-from pathlib import Path
-from map_animation_studio.map.osm_provider import load_road_graph
-from map_animation_studio.map.rasterizer import RasterConfig, rasterize_road_graph
+The desktop app can download or load a GraphML road graph, build a raster preview, and display the map or matched animation frames in a shared graphics canvas.
 
-graph = load_road_graph(Path("project/map/roads.graphml"))
-metadata = rasterize_road_graph(
-    graph,
-    Path("project/map/roads_preview.png"),
-    RasterConfig(width=1280, height=720, line_thickness=1),
-)
-```
+The canvas supports:
+- Mouse-wheel zoom anchored around the pointer, with bounded zoom levels.
+- Click-and-drag panning.
+- Fit-to-view after loading a new image and through the Fit view control.
+- Frame preview through the same canvas.
 
-## Desktop integration
+The Project settings dialog exposes video sampling dimensions/FPS, thresholding and morphology, matching weights and edge budget, temporal settings, output FPS, background color, and export dimensions/quality.
 
-The main window can now load an existing GraphML file into the project and build/display its raster preview. When the graph is inside the project folder, its relative path is stored in `project.json`; external graph paths are stored as absolute paths.
+## Remaining map work
 
-## Current limitations
+- Select a geographic viewport independently from the downloaded graph bounds.
+- Persist a stable viewport transform and use it for both graph rendering and target-frame registration.
+- Add road-class styling and road hierarchy weights.
+- Add spatial indexing and graph simplification for large regions.
+- Add optional map tile/background layers through a provider adapter that respects provider policies.
 
-- This is a static monochrome road raster, not yet a fully interactive map canvas.
-- The UI currently loads an existing GraphML file; the network download dialog and background worker are not yet integrated.
-- The raster is a geometric fit of the full graph extent. User-controlled crop, rotation, viewport selection, road classes, and styling are future workspace controls.
-- No road-to-video matching is performed yet.
+The current canvas is an interactive image viewer, not a GIS editor. It does not yet georeference arbitrary video frames or provide a rectangle crop/rotation tool.
