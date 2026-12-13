@@ -53,7 +53,10 @@ class MapCanvas(QGraphicsView):
 
     def wheelEvent(self, event) -> None:
         factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
-        self.scale(factor, factor)
+        current_scale = self.transform().m11()
+        if (factor > 1 and current_scale < 20) or (factor < 1 and current_scale > 0.05):
+            self.scale(factor, factor)
+        event.accept()
 
     def fit_to_view(self) -> None:
         if not self._scene.sceneRect().isEmpty():
