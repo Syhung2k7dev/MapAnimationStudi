@@ -540,11 +540,11 @@ class MainWindow(QMainWindow):
             except ValueError:
                 self.project_data.setdefault("map", {})["graph_file"] = str(graph_path)
             save_project(project_folder, self.project_data)
+            self.map_label.setPixmap(QPixmap())
             self.map_label.setText(
                 f"Road graph loaded\n{graph.number_of_nodes():,} nodes · "
                 f"{graph.number_of_edges():,} directed edges\n{graph_path}"
             )
-            self.map_label.setPixmap(QPixmap())
             self.statusBar().showMessage("Road graph loaded and linked to project")
 
         self._start_background_job("Loading road graph…", operation, completed)
