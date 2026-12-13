@@ -12,7 +12,7 @@ The MP4 encoder in `render.ffmpeg_encoder` uses the FFmpeg concat demuxer to pre
 4. Run **Match frame sequence**.
 5. Choose **Export MP4** and select the output file.
 
-The export action runs on a Qt worker thread. The default output path is `export/animation.mp4`. It reads `animation.output_fps` and `export.width` / `export.height` from the project manifest.
+After sequence matching, the desktop app loads the matched images into a basic timeline preview with a frame slider and play/pause control. Playback uses the sampled input FPS. The export action runs on a Qt worker thread. The default output path is `export/animation.mp4`. It reads `animation.output_fps` and `export.width` / `export.height` from the project manifest.
 
 ## FFmpeg requirement
 
