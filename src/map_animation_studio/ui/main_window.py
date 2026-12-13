@@ -847,13 +847,15 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Invalid export settings", str(exc))
             return
 
+        clip_start, clip_end = self._clip_range()
+
         def operation(progress):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = encode_sequence(
                 manifest, output_path, settings, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
-                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
+                start_frame=clip_start, end_frame=clip_end,
             )
             progress(1, 1)
             return result
@@ -886,13 +888,15 @@ class MainWindow(QMainWindow):
         width = int(settings.get("gif_width", 960))
         height = int(settings.get("gif_height", 540))
 
+        clip_start, clip_end = self._clip_range()
+
         def operation(progress):
             progress(0, 1)
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = export_gif(
                 manifest, output_path, width, height, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
-                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
+                start_frame=clip_start, end_frame=clip_end,
             )
             progress(1, 1)
             return result
@@ -923,12 +927,14 @@ class MainWindow(QMainWindow):
         height = int(settings.get("png_height", settings.get("height", 1080)))
         output_dir = Path(folder)
 
+        clip_start, clip_end = self._clip_range()
+
         def operation(progress):
             effects = EffectSettings(**self.project_data.get("effects", {}))
             result = export_png_sequence(
                 manifest, output_dir, width, height, effects=effects, progress=progress,
                 cancelled=progress.is_cancelled,
-                start_frame=self._clip_range()[0], end_frame=self._clip_range()[1],
+                start_frame=clip_start, end_frame=clip_end,
             )
             progress(result["frame_count"], result["frame_count"])
             return result
