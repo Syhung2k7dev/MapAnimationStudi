@@ -226,6 +226,66 @@ def _graph_from_osm_xml_simple(path: Path) -> Any:
     return G
 
 
+def _graph_from_geojson(path: Path) -> Any:
+    """Load a lightweight road graph from GeoJSON LineString/MultiLineString features."""
+    import json
+    import math
+    import networkx as nx
+    from shapely.geometry import shape, LineString, MultiLineString
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    features = data.get("features", []) if isinstance(data, dict) else []
+    G = nx.MultiDiGraph(crs="epsg:4326")
+    node_seq = 0
+
+    def add_line(coords, attrs):
+        nonlocal node_seq
+        if len(coords) < 2:
+            return
+        prev = None
+        prev_xy = None
+        for x, y in coords:
+            node_id = f"g{node_seq}"
+            node_seq += 1
+            G.add_node(node_id, x=float(x), y=float(y))
+            if prev is not None:
+                lon1, lat1 = prev_xy
+                lon2, lat2 = float(x), float(y)
+                dx = (lon2 - lon1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
+                dy = (lat2 - lat1) * 110540
+                length = math.hypot(dx, dy)
+                geom = LineString([(lon1, lat1), (lon2, lat2)])
+                edge_attrs = dict(attrs)
+                edge_attrs.update({"length": length, "geometry": geom})
+                G.add_edge(prev, node_id, key=0, **edge_attrs)
+                G.add_edge(node_id, prev, key=0, **{**edge_attrs, "geometry": LineString([(lon2, lat2), (lon1, lat1)])})
+            prev = node_id
+            prev_xy = (float(x), float(y))
+
+    for feature in features:
+        if not isinstance(feature, dict):
+            continue
+        geom_raw = feature.get("geometry")
+        if not geom_raw:
+            continue
+        props = feature.get("properties") if isinstance(feature.get("properties"), dict) else {}
+        attrs = {
+            "highway": props.get("highway", props.get("road_class", "road")),
+            "name": props.get("name", ""),
+            "osmid": props.get("osm_id", props.get("id", "")),
+        }
+        try:
+            geom = shape(geom_raw)
+        except Exception:
+            continue
+        if isinstance(geom, LineString):
+            add_line(list(geom.coords), attrs)
+        elif isinstance(geom, MultiLineString):
+            for line in geom.geoms:
+                add_line(list(line.coords), attrs)
+    return G
+
+
 def load_road_graph(path: Path) -> Any:
     """Load a previously saved GraphML road graph or an .osm XML/PBF export."""
     path = path.expanduser().resolve()
@@ -253,6 +313,8 @@ def load_road_graph(path: Path) -> Any:
                     "This OSMnx version does not support .pbf loading. Install pyosmium or convert to .graphml/.osm."
                 )
             graph = graph_from_pbf(path, simplify=True, retain_all=False)
+        elif suffix in {".geojson", ".json"}:
+            graph = _graph_from_geojson(path)
         else:
             # Try GraphML first for unknown extensions.
             graph = ox.load_graphml(filepath=path)
