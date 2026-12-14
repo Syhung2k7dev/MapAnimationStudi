@@ -25,3 +25,5 @@
 - Verified: compile pass; small .osm and .graphml load smoke tests pass.
 - Extra fix: removed blocking in-process graph reload after subprocess load; subprocess now returns graph via temp pickle and main process deserializes it (cancellable heavy step).
 - Added .pbf loading support (when OSMnx/pyosmium available), clearer load logging, and file dialog support.
+- UI fix: split action/preview controls into multiple rows, smaller button styles, scrollable central area, adaptive default window size for small screens.
+- OSM load alternative: added lightweight OSM XML parser (roads-only, two-pass, low memory) used first for .osm/.xml; fallback to osmnx.graph_from_xml. Verified rasterization works with parsed graph.
