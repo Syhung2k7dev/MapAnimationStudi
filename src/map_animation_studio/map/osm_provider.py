@@ -155,67 +155,74 @@ def save_road_graph(
 
 
 def _graph_from_osm_xml_simple(path: Path) -> Any:
-    """Lightweight fallback parser for OSM XML exports (roads only)."""
+    """Lightweight fallback parser for OSM XML exports (roads only, one-pass)."""
     import xml.etree.ElementTree as ET
     import math
     import networkx as nx
     from shapely.geometry import LineString
 
-    highway_ways: list[tuple[str, list[str], dict[str, Any]]] = []
+    # One pass: keep node coords and highway ways. This uses more memory than two-pass
+    # but is much faster for typical city exports.
     nodes: dict[str, tuple[float, float]] = {}
-    needed_nodes: set[str] = set()
-    # First pass: collect highway ways and needed node ids.
-    context = ET.iterparse(str(path), events=("end",))
-    for _, elem in context:
-        if elem.tag == "way":
+    highway_ways: list[tuple[str, list[str], dict[str, Any]]] = []
+    way_count = 0
+    for _, elem in ET.iterparse(str(path), events=("end",)):
+        tag = elem.tag
+        if tag == "node":
+            nid = elem.attrib.get("id")
+            if nid is not None and "lat" in elem.attrib and "lon" in elem.attrib:
+                nodes[nid] = (float(elem.attrib["lon"]), float(elem.attrib["lat"]))
+            elem.clear()
+        elif tag == "way":
             tags = {t.attrib.get("k"): t.attrib.get("v") for t in elem.findall("tag")}
             highway = tags.get("highway")
             if highway:
                 nds = [nd.attrib["ref"] for nd in elem.findall("nd") if "ref" in nd.attrib]
                 if len(nds) >= 2:
-                    highway_ways.append((elem.attrib.get("id", ""), nds, {"highway": highway, "osmid": elem.attrib.get("id", ""), "name": tags.get("name", "")}))
-                    needed_nodes.update(nds)
+                    highway_ways.append((
+                        elem.attrib.get("id", ""),
+                        nds,
+                        {"highway": highway, "osmid": elem.attrib.get("id", ""), "name": tags.get("name", "")},
+                    ))
+            way_count += 1
+            if way_count % 50000 == 0:
+                logger.info("OSM parse progress: %s ways scanned, %s highway ways, %s nodes", way_count, len(highway_ways), len(nodes))
             elem.clear()
-        elif elem.tag == "relation":
+        elif tag == "relation":
             elem.clear()
-    del context
-    # Second pass: collect needed node coords.
-    context = ET.iterparse(str(path), events=("end",))
-    for _, elem in context:
-        if elem.tag == "node":
-            nid = elem.attrib.get("id")
-            if nid in needed_nodes and "lat" in elem.attrib and "lon" in elem.attrib:
-                nodes[nid] = (float(elem.attrib["lon"]), float(elem.attrib["lat"]))
-            elem.clear()
-        elif elem.tag in {"way", "relation"}:
-            elem.clear()
-    del context
 
+    logger.info("OSM parse complete: %s ways scanned, %s highway ways, %s nodes", way_count, len(highway_ways), len(nodes))
     G = nx.MultiDiGraph(crs="epsg:4326")
-    for nid, (lon, lat) in nodes.items():
+    used_nodes: set[str] = set()
+    for _, nds, _ in highway_ways:
+        for n in nds:
+            if n in nodes:
+                used_nodes.add(n)
+    for nid in used_nodes:
+        lon, lat = nodes[nid]
         G.add_node(nid, x=lon, y=lat)
     for way_id, nds, attrs in highway_ways:
         coords = [(nodes[n][0], nodes[n][1]) for n in nds if n in nodes]
+        ref_ids = [n for n in nds if n in nodes]
         if len(coords) < 2:
             continue
-        # add edges between consecutive nodes
+        oneway = str(attrs.get("oneway", "")).lower() in {"yes", "1", "true"}
         for i in range(len(coords) - 1):
-            u = nds[i]
-            v = nds[i + 1]
-            if u not in nodes or v not in nodes:
-                continue
+            u = ref_ids[i]
+            v = ref_ids[i + 1]
             lon1, lat1 = coords[i]
             lon2, lat2 = coords[i + 1]
-            # rough length in meters
             dx = (lon2 - lon1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
             dy = (lat2 - lat1) * 110540
             length = math.hypot(dx, dy)
             geom = LineString([(lon1, lat1), (lon2, lat2)])
             edge_attrs = dict(attrs)
-            edge_attrs.update({"length": length, "geometry": geom})
+            edge_attrs.update({"length": length, "geometry": geom, "osmid": attrs.get("osmid", way_id)})
             G.add_edge(u, v, key=0, **edge_attrs)
-            if not edge_attrs.get("oneway"):
-                G.add_edge(v, u, key=0, **{**edge_attrs, "geometry": LineString([(lon2, lat2), (lon1, lat1)])})
+            if not oneway:
+                rev_attrs = dict(edge_attrs)
+                rev_attrs["geometry"] = LineString([(lon2, lat2), (lon1, lat1)])
+                G.add_edge(v, u, key=0, **rev_attrs)
     return G
 
 
