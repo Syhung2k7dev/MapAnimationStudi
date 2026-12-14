@@ -462,10 +462,9 @@ class MainWindow(QMainWindow):
         thread = QThread(self)
         worker = JobWorker(operation)
         worker.moveToThread(thread)
-        dialog = QProgressDialog(title, None, 0, 0, self)
+        dialog = QProgressDialog(title, "Cancel", 0, 0, self)
         dialog.setWindowTitle("Processing")
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        dialog.setCancelButton("Cancel")
         dialog.canceled.connect(self._cancel_background_job)
         dialog.setMinimumDuration(0)
         self._job_callback = on_complete
