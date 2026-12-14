@@ -154,6 +154,71 @@ def save_road_graph(
     return metadata
 
 
+def _graph_from_osm_xml_simple(path: Path) -> Any:
+    """Lightweight fallback parser for OSM XML exports (roads only)."""
+    import xml.etree.ElementTree as ET
+    import math
+    import networkx as nx
+    from shapely.geometry import LineString
+
+    highway_ways: list[tuple[str, list[str], dict[str, Any]]] = []
+    nodes: dict[str, tuple[float, float]] = {}
+    needed_nodes: set[str] = set()
+    # First pass: collect highway ways and needed node ids.
+    context = ET.iterparse(str(path), events=("end",))
+    for _, elem in context:
+        if elem.tag == "way":
+            tags = {t.attrib.get("k"): t.attrib.get("v") for t in elem.findall("tag")}
+            highway = tags.get("highway")
+            if highway:
+                nds = [nd.attrib["ref"] for nd in elem.findall("nd") if "ref" in nd.attrib]
+                if len(nds) >= 2:
+                    highway_ways.append((elem.attrib.get("id", ""), nds, {"highway": highway, "osmid": elem.attrib.get("id", ""), "name": tags.get("name", "")}))
+                    needed_nodes.update(nds)
+            elem.clear()
+        elif elem.tag == "relation":
+            elem.clear()
+    del context
+    # Second pass: collect needed node coords.
+    context = ET.iterparse(str(path), events=("end",))
+    for _, elem in context:
+        if elem.tag == "node":
+            nid = elem.attrib.get("id")
+            if nid in needed_nodes and "lat" in elem.attrib and "lon" in elem.attrib:
+                nodes[nid] = (float(elem.attrib["lon"]), float(elem.attrib["lat"]))
+            elem.clear()
+        elif elem.tag in {"way", "relation"}:
+            elem.clear()
+    del context
+
+    G = nx.MultiDiGraph(crs="epsg:4326")
+    for nid, (lon, lat) in nodes.items():
+        G.add_node(nid, x=lon, y=lat)
+    for way_id, nds, attrs in highway_ways:
+        coords = [(nodes[n][0], nodes[n][1]) for n in nds if n in nodes]
+        if len(coords) < 2:
+            continue
+        # add edges between consecutive nodes
+        for i in range(len(coords) - 1):
+            u = nds[i]
+            v = nds[i + 1]
+            if u not in nodes or v not in nodes:
+                continue
+            lon1, lat1 = coords[i]
+            lon2, lat2 = coords[i + 1]
+            # rough length in meters
+            dx = (lon2 - lon1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
+            dy = (lat2 - lat1) * 110540
+            length = math.hypot(dx, dy)
+            geom = LineString([(lon1, lat1), (lon2, lat2)])
+            edge_attrs = dict(attrs)
+            edge_attrs.update({"length": length, "geometry": geom})
+            G.add_edge(u, v, key=0, **edge_attrs)
+            if not edge_attrs.get("oneway"):
+                G.add_edge(v, u, key=0, **{**edge_attrs, "geometry": LineString([(lon2, lat2), (lon1, lat1)])})
+    return G
+
+
 def load_road_graph(path: Path) -> Any:
     """Load a previously saved GraphML road graph or an .osm XML/PBF export."""
     path = path.expanduser().resolve()
@@ -166,8 +231,14 @@ def load_road_graph(path: Path) -> Any:
         if suffix == ".graphml":
             graph = ox.load_graphml(filepath=path)
         elif suffix in {".osm", ".xml"}:
-            # graph_from_xml reads OSM XML exports (e.g. from openstreetmap.org export).
-            graph = ox.graph_from_xml(path, simplify=True, retain_all=False)
+            # Prefer lightweight parser for .osm exports (faster, less memory) then fallback.
+            try:
+                graph = _graph_from_osm_xml_simple(path)
+                if graph.number_of_edges() == 0:
+                    raise MapDataError("Simple OSM parser found no road edges")
+            except Exception as simple_exc:
+                logger.warning("Simple OSM parser failed, trying osmnx.graph_from_xml: %s", simple_exc)
+                graph = ox.graph_from_xml(path, simplify=True, retain_all=False)
         elif suffix == ".pbf":
             graph_from_pbf = getattr(ox, "graph_from_pbf", None) or getattr(ox.graph, "graph_from_pbf", None)
             if graph_from_pbf is None:

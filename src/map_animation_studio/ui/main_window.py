@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QProgressDialog,
+    QScrollArea,
     QSlider,
     QSpinBox,
     QStatusBar,
@@ -86,7 +87,10 @@ class MainWindow(QMainWindow):
         self.preview_timer.timeout.connect(self._advance_preview)
         self.preview_fps = 5.0
         self.setWindowTitle("Map Animation Studio")
-        self.resize(1280, 820)
+        screen = self.screen().availableGeometry() if self.screen() else None
+        width = min(1366, screen.width() - 80) if screen else 1200
+        height = min(860, screen.height() - 80) if screen else 760
+        self.resize(max(960, width), max(640, height))
         self._build_ui()
         self._build_menu()
 
@@ -103,7 +107,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(heading)
         layout.addWidget(subtitle)
 
-        actions = QHBoxLayout()
         action_items = (
             ("New project", self.new_project),
             ("Open project", self.open_project),
@@ -111,24 +114,30 @@ class MainWindow(QMainWindow):
             ("Relink source video", self.relink_source_video),
             ("Project settings", self.edit_project_settings),
             ("Registration", self.edit_registration),
-            ("Check project integrity", self.check_project_integrity),
+            ("Check integrity", self.check_project_integrity),
             ("Extract frames", self.extract_video_frames),
-            ("Preprocess frames", self.preprocess_video_frames),
-            ("Download road graph", self.download_graph),
-            ("Load road graph", self.load_graph),
-            ("Build map preview", self.build_map_preview),
-            ("Match target mask", self.match_target_mask),
-            ("Match frame sequence", self.match_frame_sequence),
+            ("Preprocess", self.preprocess_video_frames),
+            ("Download OSM", self.download_graph),
+            ("Load graph", self.load_graph),
+            ("Build preview", self.build_map_preview),
+            ("Match mask", self.match_target_mask),
+            ("Match sequence", self.match_frame_sequence),
             ("Export MP4", self.export_mp4),
             ("Export GIF", self.export_gif),
-            ("Export PNG sequence", self.export_png_sequence),
+            ("Export PNG", self.export_png_sequence),
+            ("Clear cache", self.clear_cache),
+            ("Prune cache", self.prune_cache),
         )
-        for title, callback in action_items:
+        actions_row1 = QHBoxLayout()
+        actions_row2 = QHBoxLayout()
+        for index, (title, callback) in enumerate(action_items):
             button = QPushButton(title)
-            button.setMinimumHeight(40)
+            button.setMinimumHeight(30)
+            button.setStyleSheet("padding: 3px 6px; font-size: 12px;")
             button.clicked.connect(callback)
-            actions.addWidget(button)
-        layout.addLayout(actions)
+            (actions_row1 if index < 10 else actions_row2).addWidget(button)
+        layout.addLayout(actions_row1)
+        layout.addLayout(actions_row2)
 
         self.project_label = QLabel("No project open")
         self.project_label.setStyleSheet(
@@ -148,7 +157,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.project_label)
         layout.addWidget(self.video_label)
         preview_controls = QHBoxLayout()
-        self.preview_button = QPushButton("Play preview")
+        preview_controls2 = QHBoxLayout()
+        self.preview_button = QPushButton("Play")
         self.preview_button.setEnabled(False)
         self.preview_button.clicked.connect(self.toggle_preview)
         self.timeline_slider = QSlider(Qt.Orientation.Horizontal)
@@ -177,19 +187,27 @@ class MainWindow(QMainWindow):
         self.select_crop_button.clicked.connect(self._toggle_crop_selection)
         self.clear_crop_button = QPushButton("Clear crop")
         self.clear_crop_button.clicked.connect(self._clear_crop_selection)
+        for w in (self.preview_button, self.clip_start_spin, self.clip_end_spin, self.speed_spin, self.loop_checkbox, self.select_crop_button, self.clear_crop_button, self.fit_view_button):
+            w.setMinimumHeight(28)
         preview_controls.addWidget(self.preview_button)
         preview_controls.addWidget(self.timeline_slider, 1)
         preview_controls.addWidget(self.timeline_label)
-        preview_controls.addWidget(self.clip_start_spin)
-        preview_controls.addWidget(self.clip_end_spin)
-        preview_controls.addWidget(self.speed_spin)
-        preview_controls.addWidget(self.loop_checkbox)
-        preview_controls.addWidget(self.select_crop_button)
-        preview_controls.addWidget(self.clear_crop_button)
-        preview_controls.addWidget(self.fit_view_button)
+        preview_controls2.addWidget(self.clip_start_spin)
+        preview_controls2.addWidget(self.clip_end_spin)
+        preview_controls2.addWidget(self.speed_spin)
+        preview_controls2.addWidget(self.loop_checkbox)
+        preview_controls2.addWidget(self.select_crop_button)
+        preview_controls2.addWidget(self.clear_crop_button)
+        preview_controls2.addWidget(self.fit_view_button)
+        preview_controls2.addStretch(1)
         layout.addLayout(preview_controls)
+        layout.addLayout(preview_controls2)
         layout.addWidget(self.map_label, 1)
-        self.setCentralWidget(central)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(central)
+        self.setCentralWidget(scroll)
         self.setStatusBar(QStatusBar(self))
         self.statusBar().showMessage("Ready")
 
