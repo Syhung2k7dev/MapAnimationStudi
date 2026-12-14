@@ -27,3 +27,5 @@
 - Added .pbf loading support (when OSMnx/pyosmium available), clearer load logging, and file dialog support.
 - UI fix: split action/preview controls into multiple rows, smaller button styles, scrollable central area, adaptive default window size for small screens.
 - OSM load alternative: added lightweight OSM XML parser (roads-only, two-pass, low memory) used first for .osm/.xml; fallback to osmnx.graph_from_xml. Verified rasterization works with parsed graph.
+- Rechecked load pipeline: subprocess load works for small .osm; likely user file is large/slow. Switched to one-pass lightweight OSM XML parser (roads only) as primary for .osm/.xml, with graph_from_xml fallback.
+- UI made responsive for small screens (2-row controls, scroll area, adaptive window size).
